@@ -265,6 +265,7 @@ namespace SE2
 	class ModuleView : public ViewChild
 	{
 	public:
+		void setSelected(bool pselected) override;
 		Module_Info* moduleInfo = {};
 
 		std::unique_ptr<GmpiHelper> gmpiHelper;
@@ -415,6 +416,7 @@ namespace SE2
 		gmpi::shared_ptr<gmpi::api::IInputClient> pluginInput_GMPI;
 		gmpi::shared_ptr<gmpi::api::IDrawingClient> pluginGraphics_GMPI;
 		gmpi::shared_ptr<gmpi::api::IDrawingLayer> pluginDrawingLayer_GMPI;
+		gmpi::shared_ptr<synthedit::IDesignerClient> pluginDesignerClient_GMPI;
 		gmpi::shared_ptr<gmpi::api::IEditor2> pluginEditor2;
 
 		// SubView

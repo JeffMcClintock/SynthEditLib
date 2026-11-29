@@ -281,6 +281,7 @@ class MfcDocPresenter : public MfcDocPresenterBase, public se_sdk::TimerClient
 	bool viewDirty;
 	int viewType;
 	std::map<std::pair<int32_t, int32_t>, std::wstring> pinDefaultsBeforeGesture; // by module handle and pin, see SetPinDefault
+	bool storingPinDefault{}; // a module in our view is changing its own pin default
 //	std::unique_ptr<GmpiSdk::ContextMenuHelper::ContextMenuCallbacks> contextMenuCallbacks;
 	bool isDraggingModules{};
   gmpi::drawing::SizeL DraggingModulesOffset = {};
@@ -455,8 +456,12 @@ public:
 			}
 			break;
 
-		case OM_REFRESH_PRESENTERS:
 		case OM_GUI_PLUG_DEFAULT_CHANGE:
+			if (!storingPinDefault) // the module that made the change shows it already, and a rebuild would end its edit
+				DirtyView();
+			break;
+
+		case OM_REFRESH_PRESENTERS:
 		default:
 			DirtyView();
 			break;

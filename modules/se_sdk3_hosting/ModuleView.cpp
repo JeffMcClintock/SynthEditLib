@@ -239,6 +239,16 @@ namespace SE2
 		return gmpi::ReturnCode::Ok;
 	}
 
+	// tells a module that asked (synthedit::IDesignerClient), where it can also design.
+	void ModuleView::setSelected(bool pselected)
+	{
+		const bool changed = pselected != getSelected();
+		ViewChild::setSelected(pselected);
+
+		if (changed && pluginDesignerClient_GMPI && editEnabled())
+			pluginDesignerClient_GMPI->onSelected(pselected);
+	}
+
 	bool GmpiHelper::canDesign() const
 	{
 		return moduleview.parent && moduleview.parent->Presenter() && moduleview.parent->Presenter()->editEnabled();
@@ -882,6 +892,7 @@ namespace SE2
 			pluginParameters_GMPI = object.as<gmpi::api::IEditor>();
 			pluginGraphics_GMPI = object.as<gmpi::api::IDrawingClient>();
 			pluginDrawingLayer_GMPI = object.as<gmpi::api::IDrawingLayer>();
+			pluginDesignerClient_GMPI = object.as<synthedit::IDesignerClient>();
 
 			if(pluginParameters_GMPI || pluginGraphics_GMPI || pluginEditor2)
 				gmpiHelper = std::make_unique<GmpiHelper>(*this);

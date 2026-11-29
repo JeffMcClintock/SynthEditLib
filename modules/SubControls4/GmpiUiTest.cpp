@@ -3747,10 +3747,12 @@ struct PathNodeSink final : public se::generic_graphics::GeometrySink
 };
 
 // Draws Path (SVG path data, origin at our centre). Where the host lets us design (synthedit::IDesigner: the editor, panel
-// unlocked) the mouse reshapes it, and the result is stored as the Path pin's default.
-// Click adds a point (drag for a curve, Shift starts a new figure, on the path inserts one); drag points and their handles;
-// Alt-click switches a segment between line and curve; clicking the first point closes the figure; right-click for the rest.
-class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer
+// unlocked) a double-click on the path starts editing its points, and each change is stored as the Path pin's default.
+// Until then, and once the module is deselected or double-clicked again, the path is one object: the host selects it and
+// drags the module about.
+// Editing: click adds a point (drag for a curve, Shift starts a new figure, on the path inserts one); drag points and their
+// handles; Alt-click switches a segment between line and curve; clicking the first point closes the figure; right-click for the rest.
+class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, public synthedit::IDesignerClient
 {
     In<std::string> pinPath;
 
@@ -3760,6 +3762,8 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer
     std::string loaded;            // the Path pin's value, as the document has it
     std::string current;           // 'nodes' as path data
     bool edited{};                 // changed since the mouse gesture began
+    bool editing{};                // the points are shown and the mouse works on them. Otherwise the host selects and drags us.
+    int clickAdded = -1;           // the point the last click made, in case that click was the first of a double-click
     int selected = -1;
     enum class Drag { None, Point, In, Out, NewPoint } drag = Drag::None;
     Size grabOffset{};             // from the pointer to the thing dragged
@@ -4005,6 +4009,14 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer
         }
     }
 
+    void setEditing(bool on)
+    {
+        editing = on;
+        selected = clickAdded = -1;
+        drag = Drag::None;
+        redraw();
+    }
+
     int pointAt(Point p, const Matrix3x2& view) const
     {
         for (int i = static_cast<int>(nodes.size()) - 1; i >= 0; --i)
@@ -4175,12 +4187,31 @@ public:
         return PluginEditor::setHost(phost);
     }
 
-    ReturnCode hitTest(gmpi::drawing::Point /*point*/, int32_t /*flags*/) override
+    // IDesignerClient: clicking elsewhere ends the editing.
+    gmpi::ReturnCode onSelected(bool isSelected) override
     {
-        return designer ? ReturnCode::Ok : ReturnCode::Fail;
+        if (!isSelected && editing)
+            setEditing(false);
+
+        return ReturnCode::Ok;
     }
 
-    // Layer 0 = the path. Layer 4 = editor guide, drawn only where the panel can be edited: the points and handles.
+    // Editing, anywhere in our area. Otherwise only the path itself, or all of our area while there is no path to click on.
+    ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override
+    {
+        if (!designer)
+            return ReturnCode::Fail;
+
+        if (editing || nodes.empty())
+            return ReturnCode::Ok;
+
+        const auto view = toView();
+        Segment segment{};
+        float along{};
+        return (segmentAt(point, view, segment, along) || pointAt(point, view) >= 0) ? ReturnCode::Ok : ReturnCode::Fail;
+    }
+
+    // Layer 0 = the path. Layer 4 = editor guide, drawn only where the panel can be edited: the points and handles while editing.
     ReturnCode renderLayer(gmpi::drawing::api::IDeviceContext* drawingContext, int32_t layer) override
     {
         if (layer != 0 && layer != 4)
@@ -4202,11 +4233,14 @@ public:
             return ReturnCode::Ok;
         }
 
+        if (!editing && !nodes.empty())
+            return ReturnCode::Ok;
+
         auto guide = g.createSolidColorBrush(Colors::Orange);
         auto light = g.createSolidColorBrush(Colors::White);
         auto dark = g.createSolidColorBrush(Color{ 0.1f, 0.1f, 0.1f, 1.0f });
 
-        // where a click adds a point, and the path's origin.
+        // our area (all there is to see of an empty path) and, when editing, the path's origin.
         {
             StrokeStyleProperties dotted{};
             dotted.lineCap = CapStyle::Round; // Flat caps don't draw dots on Windows.
@@ -4214,12 +4248,15 @@ public:
 
             g.drawRectangle({ bounds.left + 0.5f, bounds.top + 0.5f, bounds.right - 0.5f, bounds.bottom - 0.5f }, guide, 1.0f, g.getFactory().createStrokeStyle(dotted));
 
-            const auto origin = at({});
-            g.drawLine({ origin.x - 4.0f, origin.y }, { origin.x + 4.0f, origin.y }, guide, 1.0f);
-            g.drawLine({ origin.x, origin.y - 4.0f }, { origin.x, origin.y + 4.0f }, guide, 1.0f);
+            if (editing)
+            {
+                const auto origin = at({});
+                g.drawLine({ origin.x - 4.0f, origin.y }, { origin.x + 4.0f, origin.y }, guide, 1.0f);
+                g.drawLine({ origin.x, origin.y - 4.0f }, { origin.x, origin.y + 4.0f }, guide, 1.0f);
+            }
         }
 
-        if (nodes.empty())
+        if (!editing || nodes.empty())
             return ReturnCode::Ok;
 
         auto path = outline(g.getFactory(), at);
@@ -4270,6 +4307,29 @@ public:
         if (!designer || 0 == (flags & static_cast<int32_t>(gmpi::api::PointerFlags::FirstButton)))
             return ReturnCode::Unhandled; // a right-click goes on to the context menu
 
+        // a double-click starts and ends editing.
+        const bool doubleClick = 0 != (flags & static_cast<int32_t>(gmpi::api::PointerFlags::Double));
+        if (!editing)
+        {
+            if (!doubleClick)
+                return ReturnCode::Unhandled; // the host selects us, and drags us about
+
+            setEditing(true);
+            return ReturnCode::Handled;
+        }
+
+        if (doubleClick)
+        {
+            if (clickAdded >= 0 && clickAdded < static_cast<int>(nodes.size()))
+                deletePoint(clickAdded); // made by the first click of the two: not wanted
+
+            setEditing(false);
+            changed();
+            gestureDone();
+            return ReturnCode::Handled;
+        }
+        clickAdded = -1;
+
         const auto view = toView();
         Matrix3x2 toPath;
         if (!tryInvert(view, toPath))
@@ -4304,12 +4364,14 @@ public:
         else if (segmentAt(point, view, segment, along))
         {
             insertPoint(segment, along);
+            clickAdded = selected;
             drag = Drag::Point;
             grabOffset = nodes[selected].pos - p;
         }
         else
         {
             addPoint(snap(p), 0 != (flags & static_cast<int32_t>(gmpi::api::PointerFlags::KeyShift)));
+            clickAdded = selected;
             drag = Drag::NewPoint;
         }
 
@@ -4392,7 +4454,7 @@ public:
 
     gmpi::ReturnCode populateContextMenu(gmpi::drawing::Point /*point*/, gmpi::api::IUnknown* contextMenuItemsSink) override
     {
-        if (!designer || nodes.empty())
+        if (!designer)
             return ReturnCode::Unhandled;
 
         gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
@@ -4404,31 +4466,38 @@ public:
         ContextMenuHelper menu(sink.get());
         menu.addSeparator();
 
-        // 'pointer' because the host's point is not in our coordinates.
-        const int i = pointAt(pointer, toView());
-        if (i < 0)
+        if (!editing)
         {
-            menu.addItem("Clear Path", [this](int32_t) { nodes.clear(); selected = -1; changed(); gestureDone(); });
+            menu.addItem("Edit Path", [this](int32_t) { setEditing(true); });
             return ReturnCode::Ok;
         }
 
-        selected = i;
-        redraw();
-
-        menu.addItem("Delete Point", [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { deletePoint(i); changed(); gestureDone(); } });
-
-        if (Segment s; arriving(i, s) || leaving(i, s))
+        // 'pointer' because the host's point is not in our coordinates.
+        if (const int i = pointAt(pointer, toView()); i >= 0)
         {
-            menu.addItem(nodes[s.to].curve ? "Make Segment a Line" : "Make Segment a Curve",
-                [this, s](int32_t) { if (s.from < static_cast<int>(nodes.size()) && s.to < static_cast<int>(nodes.size())) { toggleCurve(s); changed(); gestureDone(); } });
+            selected = i;
+            redraw();
+
+            menu.addItem("Delete Point", [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { deletePoint(i); changed(); gestureDone(); } });
+
+            if (Segment s; arriving(i, s) || leaving(i, s))
+            {
+                menu.addItem(nodes[s.to].curve ? "Make Segment a Line" : "Make Segment a Curve",
+                    [this, s](int32_t) { if (s.from < static_cast<int>(nodes.size()) && s.to < static_cast<int>(nodes.size())) { toggleCurve(s); changed(); gestureDone(); } });
+            }
+
+            if (figureStart(i) != figureEnd(i))
+            {
+                menu.addItem(nodes[figureEnd(i)].closes ? "Open Path" : "Close Path",
+                    [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { toggleClosed(i); changed(); gestureDone(); } });
+            }
+        }
+        else if (!nodes.empty())
+        {
+            menu.addItem("Clear Path", [this](int32_t) { nodes.clear(); selected = -1; changed(); gestureDone(); });
         }
 
-        if (figureStart(i) != figureEnd(i))
-        {
-            menu.addItem(nodes[figureEnd(i)].closes ? "Open Path" : "Close Path",
-                [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { toggleClosed(i); changed(); gestureDone(); } });
-        }
-
+        menu.addItem("Done Editing", [this](int32_t) { setEditing(false); });
         return ReturnCode::Ok;
     }
 
@@ -4449,6 +4518,13 @@ public:
         if ((*iid) == gmpi::api::IDrawingLayer::guid)
         {
             *returnInterface = static_cast<gmpi::api::IDrawingLayer*>(this);
+            PluginEditor::addRef();
+            return ReturnCode::Ok;
+        }
+
+        if ((*iid) == synthedit::IDesignerClient::guid)
+        {
+            *returnInterface = static_cast<synthedit::IDesignerClient*>(this);
             PluginEditor::addRef();
             return ReturnCode::Ok;
         }

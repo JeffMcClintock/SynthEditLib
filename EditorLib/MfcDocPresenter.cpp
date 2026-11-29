@@ -987,7 +987,9 @@ bool MfcDocPresenter::SetPinDefault(int32_t moduleHandle, int32_t pinId, int32_t
 	}
 
 	plug->SetDefaultQuiet(before); // SetDefault skips its notifications for a value the pin already holds
+	storingPinDefault = true;      // every other view of the container rebuilds: not ours, see OnNotify
 	plug->SetDefault(value);
+	storingPinDefault = false;
 
 	const auto set = [moduleHandle, pinId](CSynthEditDocBase* doc, const std::wstring& v)
 	{
