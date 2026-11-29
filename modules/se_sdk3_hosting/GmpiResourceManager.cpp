@@ -129,7 +129,7 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 			standardFolder = resourceFolders[GmpiResourceType::Midi];
 		}
 
-		// Try `candidate` literally, then with each known extension swapped in. Hits set returnUri.
+		// Try `candidate` as given if it has an extension, then with each other known extension swapped in. Hits set returnUri.
 		// "Hit" means either the file exists on disk or it's been baked into the plugin bundle as
 		// an embedded resource (looked up by the URI string itself).
 		auto tryPath = [&](const fs::path& candidate) -> bool
@@ -155,9 +155,21 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 #endif
 				return false;
 			};
-			if (check(candidate.wstring())) return true;
+			// An extensionless name is never a skin file, so it is only probed when there is nothing else to try.
+			const auto givenExt = candidate.extension().wstring();
+			if ((!givenExt.empty() || searchExtensions.empty()) && check(candidate.wstring())) return true;
+
+			const auto sameExtension = [](const std::wstring& a, const std::wstring& b)
+			{
+				return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+					[](wchar_t x, wchar_t y) { return std::towlower(x) == std::towlower(y); });
+			};
+
 			for (const auto& ext : searchExtensions)
 			{
+				if (sameExtension(ext, givenExt))
+					continue; // tried above
+
 				auto withExt = candidate;
 				withExt.replace_extension(ext);
 				if (check(withExt.wstring())) return true;
@@ -212,7 +224,7 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 			// Relative-name resolution. searchWithSkin adds a per-skin lookup chain; non-skin
 			// types (Audio, Soundfont, MIDI) only check the type's standard folder.
 			std::vector<fs::path> searchFolders;
-			const fs::path bareName = fs::path(resourceNameL).replace_extension();
+			const fs::path& givenName = name; // extension kept: tryPath tries it first
 			const fs::path stdFolder(standardFolder);
 
 			if (searchWithSkin)
@@ -221,12 +233,12 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 				{
 					// Project-specific skin folder first if the project defines one.
 					if (auto psf = projectSkinFolder(); !psf.empty())
-						searchFolders.push_back(psf / bareName);
+						searchFolders.push_back(psf / givenName);
 
 					// Then the current skin, default skin, and _fallback (last so user-supplied
 					// skin assets win even when the structure view forces a fallback lookup).
 					for (const auto& skin : { JmUnicodeConversions::Utf8ToWstring(skinName), std::wstring(L"default"), std::wstring(L"_fallback") })
-						searchFolders.push_back(stdFolder / skin / bareName);
+						searchFolders.push_back(stdFolder / skin / givenName);
 				}
 				else
 				{
@@ -234,7 +246,7 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 					// (PSS retained for behaviour parity with the legacy resolver, even though
 					// project skins aren't normally exported to plugin bundles.)
 					for (const auto& skin : { std::wstring(L"PSS"), JmUnicodeConversions::Utf8ToWstring(skinName), std::wstring(L"default"), std::wstring(L"_fallback") })
-						searchFolders.push_back(stdFolder / (skin + L"__" + bareName.wstring()));
+						searchFolders.push_back(stdFolder / (skin + L"__" + givenName.wstring()));
 				}
 			}
 			else
@@ -244,15 +256,15 @@ int32_t GmpiResourceManager::RegisterResourceUri(int32_t moduleHandle, const std
 				if (isEditor())
 				{
 					if (auto prf = projectResourcesFolder(); !prf.empty())
-						searchFolders.push_back(prf / bareName);
+						searchFolders.push_back(prf / givenName);
 				}
-				searchFolders.push_back(stdFolder / bareName);
+				searchFolders.push_back(stdFolder / givenName);
 			}
 
 			// Last resort: the app's or plugin's own resource folder, so a product can
 			// ship a file loose beside its other resources (TIDE does).
 			if (const auto rf = BundleInfo::instance()->getResourceFolder(); !rf.empty())
-				searchFolders.push_back(fs::path(rf) / bareName);
+				searchFolders.push_back(fs::path(rf) / givenName);
 
 			for (const auto& candidate : searchFolders)
 			{
