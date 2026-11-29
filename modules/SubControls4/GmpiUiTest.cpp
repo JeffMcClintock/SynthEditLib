@@ -3755,6 +3755,7 @@ struct PathNodeSink final : public se::generic_graphics::GeometrySink
 class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, public synthedit::IDesignerClient
 {
     In<std::string> pinPath;
+    ObjectIn<IStyle> pinStyle; // none: a white 1px line
 
     gmpi::shared_ptr<synthedit::IDesigner> designer; // null = display only
 
@@ -3769,6 +3770,8 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
     Size grabOffset{};             // from the pointer to the thing dragged
     Point downPoint{};
     Point pointer{};               // latest position, for the context menu
+    GlowImage glow;                // the Style's, in the path's coordinates
+    bool glowDirty = true;
 
     static constexpr float kPointReach = 6.0f; // how near counts as a hit, in DIPs
     static constexpr float kHandleReach = 5.0f;
@@ -3889,6 +3892,7 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
         }
 
         current = pathData();
+        glowDirty = true;
     }
 
     static std::string number(float v)
@@ -3941,7 +3945,7 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
         {
             const auto& n = nodes[i];
             if (n.starts)
-                sink.beginFigure(map(n.pos), FigureBegin::Hollow);
+                sink.beginFigure(map(n.pos), FigureBegin::Filled);
             else if (n.curve)
                 sink.addBezier({ map(nodes[i - 1].out), map(n.in), map(n.pos) });
             else
@@ -3994,6 +3998,7 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
         if (auto d = pathData(); d != current)
         {
             current = std::move(d);
+            glowDirty = true;
             edited = true;
             store(false);
         }
@@ -4176,6 +4181,8 @@ public:
                 edited = false;
                 redraw();
             };
+
+        pinStyle.onUpdate = [this](PinBase*) { glowDirty = true; redraw(); };
     }
 
     ReturnCode setHost(gmpi::api::IUnknown* phost) override
@@ -4196,7 +4203,8 @@ public:
         return ReturnCode::Ok;
     }
 
-    // Editing, anywhere in our area. Otherwise only the path itself, or all of our area while there is no path to click on.
+    // Editing, anywhere in our area. Otherwise only the path itself and what its Style paints, or all of our area while
+    // there is no path to click on.
     ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override
     {
         if (!designer)
@@ -4208,10 +4216,36 @@ public:
         const auto view = toView();
         Segment segment{};
         float along{};
-        return (segmentAt(point, view, segment, along) || pointAt(point, view) >= 0) ? ReturnCode::Ok : ReturnCode::Fail;
+        if (segmentAt(point, view, segment, along) || pointAt(point, view) >= 0)
+            return ReturnCode::Ok;
+
+        // a fill, or a stroke wider than the line's own reach.
+        const StylePaint paint(pinStyle.value.get());
+        const bool wide = paint.strokes() && paint.strokeWidth > 2.0f * kPathReach;
+        if ((!paint.fills() && !wide) || !drawingHost)
+            return ReturnCode::Fail;
+
+        Factory factory;
+        {
+            gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+            drawingHost->getDrawingFactory(unknown.put());
+            if (!unknown || ReturnCode::Ok != unknown->queryInterface(&drawing::api::IFactory::guid, AccessPtr::put_void(factory)))
+                return ReturnCode::Fail;
+        }
+
+        auto path = outline(factory, [](Point p) { return p; });
+
+        bool hit{};
+        if (paint.fills())
+            AccessPtr::get(path)->fillContainsPoint(point, &view, &hit);
+
+        if (!hit && wide)
+            AccessPtr::get(path)->strokeContainsPoint(point, paint.strokeWidth, nullptr, &view, &hit);
+
+        return hit ? ReturnCode::Ok : ReturnCode::Fail;
     }
 
-    // Layer 0 = the path. Layer 4 = editor guide, drawn only where the panel can be edited: the points and handles while editing.
+    // Layer 0 = the path, as its Style paints it. Layer 4 = editor guide, drawn only where the panel can be edited: the points and handles while editing.
     ReturnCode renderLayer(gmpi::drawing::api::IDeviceContext* drawingContext, int32_t layer) override
     {
         if (layer != 0 && layer != 4)
@@ -4225,11 +4259,41 @@ public:
 
         if (layer == 0)
         {
-            if (!nodes.empty())
+            if (nodes.empty())
+                return ReturnCode::Ok;
+
+            auto path = outline(g.getFactory(), [](Point p) { return p; });
+            auto* style = pinStyle.value.get();
+            const StylePaint paint(style);
+
+            if (glowDirty)
             {
-                auto path = outline(g.getFactory(), at);
-                g.drawGeometry(path, g.createSolidColorBrush(Colors::White), 1.0f);
+                glow = makeGlow(g.getFactory(), path, style, drawingHost ? drawingHost->getRasterizationScale() : 1.0f);
+                glowDirty = false;
             }
+
+            TempTransform tt(g, view);
+            glow.draw(g); // behind the shape
+
+            StrokeStyle strokeStyle;
+            if (paint.strokes() || (paint.fills() && paint.fill->usesArea()))
+                strokeStyle = g.getFactory().createStrokeStyle(static_cast<CapStyle>(paint.cap));
+
+            PaintBrush brush;
+            if (paint.fills())
+            {
+                makePathBrush(brush, g, paint.fill, path, 0.0f, strokeStyle);
+                if (brush)
+                    g.fillGeometry(path, brush);
+            }
+            if (paint.strokes())
+            {
+                brush = {};
+                makePathBrush(brush, g, paint.stroke, path, paint.strokeWidth, strokeStyle);
+                if (brush)
+                    g.drawGeometry(path, brush, paint.strokeWidth, strokeStyle);
+            }
+
             return ReturnCode::Ok;
         }
 
@@ -4542,6 +4606,7 @@ auto r70 = gmpi::Register<PathEditor>::withXml(R"XML(
   <Plugin id="SE: PathEditor" name="Path Editor" category="Experimental/Cadmium" vendor="Jeff McClintock">
     <GUI graphicsApi="GmpiGui">
       <Pin name="Path" datatype="string_utf8"/>
+      <Pin name="Style" datatype="object:style"/>
     </GUI>
   </Plugin>
 </PluginList>
