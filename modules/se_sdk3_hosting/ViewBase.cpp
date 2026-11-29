@@ -2532,6 +2532,8 @@ namespace SE2
 		isDraggingModules = false;
 		patchAutomatorWrapper_ = nullptr;
 
+		// The old views outlive the build: they are the image and font caches' last clients, and freeing them first emptied the caches, so every edit re-decoded every skin image.
+		auto previousChildren = std::move(children);
 		children.clear();
 		parentSizeClients.clear(); // they were children; the rebuild re-registers
 
@@ -2562,6 +2564,8 @@ namespace SE2
 		gmpi::drawing::Size desired;
 		measure(&avail, &desired);
 		arrange(&drawingBounds);
+
+		previousChildren.clear(); // before any cable drag restarts: a dying cable stops auto-scroll
 
 		invalidateRect();
 
