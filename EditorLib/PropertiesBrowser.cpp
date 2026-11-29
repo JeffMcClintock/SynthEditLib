@@ -24,6 +24,7 @@
 #include "UgDatabase.h"
 #include "module_register.h"
 #include "commandMgr.h"
+#include "SuspendDSP.h"
 
 using namespace gmpi;
 using namespace gmpi::ui;
@@ -983,6 +984,49 @@ gmpi::ui::builder::View* PropertiesBrowser::createParameterFieldEditorView(
 	return {};
 }
 
+// Removes the brush wired to a Style's Fill or Stroke pin: the brush module, or only the wire when something else uses the brush.
+// Undone as any delete is, from the document's checkpoint.
+void PropertiesBrowser::removeBrush(CUG* style, IPlug* pin)
+{
+	auto shown = viewModel.currentModule;
+	auto brush = wiredSource(pin, "brush");
+	auto document = style->Document();
+	if (!shown || !brush || !document)
+		return;
+
+	const auto scroll = currentScrollOffset();
+	const auto description = L"Remove " + pin->getName();
+	{
+		SuspendDSP suspend(document->Application());
+
+		size_t uses = 0;
+		for (auto p : brush->Plugs)
+		{
+			if (p->GetDirection() == DR_OUT)
+				uses += p->Connectors().size();
+		}
+
+		if (uses > 1)
+		{
+			for (auto line : pin->Connectors())
+			{
+				line->OnDelete();
+				break;
+			}
+		}
+		else
+		{
+			brush->OnDelete();
+		}
+	}
+	document->Application()->CommandManager()->DoCheckpoint(description);
+
+	// a delete empties the browser: show the module again, where it was.
+	shown->OnProperty();
+	if (auto* state = dynamic_cast<gmpi_forms::State<float>*>(env.findState("ScrollPortal.scroll")))
+		state->set(scroll);
+}
+
 // create the builders (that create the drawable primatives)
 void PropertiesBrowser::Body()
 {
@@ -1145,10 +1189,18 @@ void PropertiesBrowser::Body()
 	const bool canAddStyle = ModuleFactory()->GetById(kStyleModuleId) != nullptr;
 	const bool canAddBrush = ModuleFactory()->GetById(kSolidBrushModuleId) != nullptr;
 
-	// A row for each pin of a module. 'rowName' replaces the pin's name.
-	// 'brushes': a brush pin shows the pins of the brush wired to it, or a '+' that adds one.
-	std::function<void(CUG*, const std::string&, bool)> pinRows;
-	pinRows = [&](CUG* mod, const std::string& rowName, bool brushes)
+	// a small button that ends a row. Its action comes LAST in the click: the view is rebuilt, the button with it.
+	const auto rowButton = [](const char* caption, std::function<void()> onClick)
+	{
+		auto button = std::make_unique<gmpi::ui::builder::ButtonView>(caption);
+		button->onClick = std::move(onClick);
+		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(button));
+	};
+
+	// A row for each pin of a module. 'rowName' replaces the pin's name. 'rowEnd' adds a last cell to each row.
+	// 'brushes': a brush pin shows the pins of the brush wired to it and a '-' that removes it, or a '+' that adds one.
+	std::function<void(CUG*, const std::string&, bool, const std::function<void()>&)> pinRows;
+	pinRows = [&](CUG* mod, const std::string& rowName, bool brushes, const std::function<void()>& rowEnd)
 	{
 		for (auto pin : mod->Plugs)
 		{
@@ -1159,17 +1211,28 @@ void PropertiesBrowser::Body()
 			{
 				viewModel.linkedModules.push_back(brush);
 				const auto pinName = WStringToUtf8(pin->getName());
+				const auto remove = [&rowButton, this, mod, pin]()
+					{
+						rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeBrush(mod, pin); });
+					};
 
 				// a brush that is only a colour is the row.
 				const auto isColor = [&](IPlug* p) { return hasRow(p) && p->getDatatype() == DT_STRUCT && p->getClassName() == "color"; };
 				if (1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), hasRow) && 1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), isColor))
 				{
-					pinRows(brush, pinName, false);
+					pinRows(brush, pinName, false, remove);
 					continue;
 				}
 
-				gmpi::ui::Label name(pinName, { 0, 0, 0, rowHeight() });
-				pinRows(brush, {}, false);
+				{
+					gmpi::ui::Grid row(
+						  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+						, {}
+					);
+					gmpi::ui::Label name(pinName);
+					remove();
+				}
+				pinRows(brush, {}, false, {});
 				continue;
 			}
 
@@ -1180,14 +1243,7 @@ void PropertiesBrowser::Body()
 					, {}
 				);
 				gmpi::ui::Label name(WStringToUtf8(pin->getName()));
-
-				auto add = std::make_unique<gmpi::ui::builder::ButtonView>("+");
-				add->onClick = [this, mod, pin]()
-					{
-						if (moduleStillShown(mod))
-							addBrushModule(mod, pin, viewModel.currentModule); // LAST: the view is rebuilt, this button with it
-					};
-				gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(add));
+				rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addBrushModule(mod, pin, viewModel.currentModule); });
 				continue;
 			}
 
@@ -1217,6 +1273,9 @@ void PropertiesBrowser::Body()
 					return { labelColumnWidth, fr(1.0f), rowHeight() }; // hex textbox + square swatch preview
 				return { labelColumnWidth, fr(1.0f) };
 			}();
+
+			if (rowEnd)
+				pinColumns.push_back(rowHeight());
 
 			gmpi::ui::Grid grid(
 				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = std::move(pinColumns) }
@@ -1493,6 +1552,9 @@ void PropertiesBrowser::Body()
 					}
 				}
 			}
+
+			if (rowEnd)
+				rowEnd();
 		}
 	};
 
@@ -1501,7 +1563,7 @@ void PropertiesBrowser::Body()
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
 
-		pinRows(mod, {}, false);
+		pinRows(mod, {}, false, {});
 	}
 
 	// Style: the Style module wired to each Style pin, as a drawing program shows a shape's fill and stroke.
@@ -1525,7 +1587,7 @@ void PropertiesBrowser::Body()
 			gmpi::ui::Label heading(WStringToUtf8(title), { 0, 0, 0, headingHeight });
 
 			viewModel.linkedModules.push_back(style);
-			pinRows(style, {}, true);
+			pinRows(style, {}, true, {});
 			continue;
 		}
 
@@ -1535,14 +1597,7 @@ void PropertiesBrowser::Body()
 			, {}
 		);
 		gmpi::ui::Label heading(WStringToUtf8(title));
-
-		auto add = std::make_unique<gmpi::ui::builder::ButtonView>("+");
-		add->onClick = [this, mod, pin]()
-			{
-				if (moduleStillShown(mod))
-					addStyleModule(mod, pin); // LAST: the view is rebuilt, this button with it
-			};
-		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(add));
+		rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addStyleModule(mod, pin); });
 	}
 
 	// Parameters: gather first, then emit if non-empty.

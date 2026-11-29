@@ -249,6 +249,9 @@ class PropertiesBrowser : public gmpi::ui::Form, public gmpi_forms::IObserver
 	void collectRows(gmpi::ui::builder::ViewParent* container);
 	void updateRowHighlight(gmpi::drawing::Point point);
 
+	// '-' on a Fill or Stroke row.
+	void removeBrush(class CUG* style, class IPlug* pin);
+
 	// pushes the editor view to the current builder (gmpi::ui::builder::ThreadLocalCurrentBuilder).
 	// returns the (non-owning) view pointer so callers can branch on whether anything was created
 	// (e.g. for the optional file-browse button next to filename editors).
