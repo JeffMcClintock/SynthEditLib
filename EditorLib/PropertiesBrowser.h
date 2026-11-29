@@ -6,6 +6,8 @@
 #include "experimental/theme.h"
 #include "mp_sdk_common.h"
 #include "PatchParameter.h"
+#include <algorithm>
+#include <vector>
 
 struct ParamObserver
 {
@@ -114,7 +116,15 @@ struct StateTypeConverter : public gmpi_forms::thing
 struct PropertiesViewModel : public gmpi_forms::IObservableObject, public Notifiable, public gmpi::api::IParameterObserver
 {
 	CDocOb* currentModule = {};
+	std::vector<const void*> linkedModules; // other modules whose pins are shown: a Style, its brushes. Filled by Body().
 	class CPatchManager* currentPatchManager = {};
+
+	// compares addresses only: 'module' may be dead.
+	bool shows(const void* module) const
+	{
+		return module && (static_cast<const void*>(currentModule) == module
+			|| std::find(linkedModules.begin(), linkedModules.end(), module) != linkedModules.end());
+	}
 	std::map<int64_t, std::unique_ptr<ParamObserver> > more_converters;
 
 	// Layout section: one-way (model -> UI) States mirroring the current module's panel rect
@@ -192,7 +202,7 @@ class PropertiesBrowser : public gmpi::ui::Form, public gmpi_forms::IObserver
 	// on E61 rather than left implicit.
 	bool moduleStillShown(const void* captured) const
 	{
-		return captured && static_cast<const void*>(viewModel.currentModule) == captured;
+		return viewModel.shows(captured);
 	}
 
 	// Tracks which module was last rendered, so OnModelWillChange can reset

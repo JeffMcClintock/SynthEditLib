@@ -21,6 +21,9 @@
 #include "BrowserFontSize.h"
 #include <algorithm>
 #include "CContainer.h"
+#include "UgDatabase.h"
+#include "module_register.h"
+#include "commandMgr.h"
 
 using namespace gmpi;
 using namespace gmpi::ui;
@@ -191,6 +194,168 @@ namespace
 			};
 		}
 	};
+
+	const wchar_t* const kStyleModuleId = L"SE: Style";
+	const wchar_t* const kSolidBrushModuleId = L"SE: SolidBrush";
+
+	// where a new module goes on the structure view: a Style left of its module, a brush left of its Style beside the pin it feeds.
+	constexpr int kStyleLeftBy = 132;
+	constexpr int kBrushLeftBy = 96;
+	constexpr int kBrushSpacing = 36;
+
+	gmpi::drawing::PointL brushPosition(gmpi::drawing::PointL style, int pinIndex)
+	{
+		return { (std::max)(0, static_cast<int>(style.x) - kBrushLeftBy), static_cast<int>(style.y) + kBrushSpacing * pinIndex };
+	}
+
+	bool takesObject(IPlug* pin, const char* objectClass)
+	{
+		return pin->GetDirection() == DR_IN && pin->getDatatype() == DT_OBJECT && pin->getClassName() == objectClass;
+	}
+
+	// The module wired to an input pin that takes objects of this class.
+	// Not a container or its IO module: there the object comes from somewhere else.
+	CUG* wiredSource(IPlug* pin, const char* objectClass)
+	{
+		if (!takesObject(pin, objectClass))
+			return nullptr;
+
+		for (auto line : pin->Connectors())
+		{
+			auto other = line->FromPlug == pin ? line->ToPlug : line->FromPlug;
+			auto source = other ? other->UG() : nullptr;
+			if (source && !dynamic_cast<CContainer*>(source) && 0 == (source->getType()->GetFlags() & CF_IO_MOD))
+				return source;
+		}
+
+		return nullptr;
+	}
+
+	int pinIndexOf(CUG* mod, IPlug* pin)
+	{
+		int i = 0;
+		for (auto p : mod->Plugs)
+		{
+			if (p == pin)
+				return i;
+			++i;
+		}
+		return -1;
+	}
+
+	// A new module on the structure view, its first output that fits wired to a pin of 'target'.
+	// Every handle is given, so that a redo makes the same objects again.
+	CUG* addWiredModule(CSynthEditDocBase* document, int32_t targetHandle, int pinIndex, const wchar_t* typeId, int32_t handle, int32_t lineHandle, gmpi::drawing::PointL at)
+	{
+		auto target = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(targetHandle));
+		auto to = target ? target->GetPlug(pinIndex) : nullptr;
+		if (!to || !target->Container() || !ModuleFactory()->GetById(typeId))
+			return nullptr;
+
+		auto added = dynamic_cast<CUG*>(target->Container()->OnNewUG(CF_STRUCTURE_VIEW, typeId, handle, at));
+		if (!added)
+			return nullptr;
+
+		for (auto from : added->Plugs)
+		{
+			std::wstring error;
+			if (from->GetDirection() == DR_OUT && canConnectplugs(from, to, error))
+			{
+				ConnectPlugs(from, to, lineHandle);
+				break;
+			}
+		}
+
+		return added;
+	}
+
+	// a new module arrives selected: the selection stays where the user is working.
+	void keepSelected(CSynthEditDocBase* document, int32_t handle)
+	{
+		auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle));
+		if (!module || !module->Container())
+			return;
+
+		module->Container()->setAllSelected(false, module);
+		module->SetSelected(true);
+	}
+
+	void deleteModule(CSynthEditDocBase* document, int32_t handle)
+	{
+		if (auto module = dynamic_cast<CDocOb*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle)))
+			module->OnDelete();
+	}
+
+	// Adds a Style just left of 'mod', wired to its 'pin', with a Solid Brush for its stroke. One undo step.
+	void addStyleModule(CUG* mod, IPlug* pin)
+	{
+		auto document = mod->Document();
+		const auto pinIndex = pinIndexOf(mod, pin);
+		if (!document || pinIndex < 0)
+			return;
+
+		const auto r = mod->getViewObRect(CF_STRUCTURE_VIEW);
+		const gmpi::drawing::PointL at{ (std::max)(0, static_cast<int>(r.left) - kStyleLeftBy), r.top };
+
+		const auto moduleHandle = mod->Handle();
+		const auto style = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto styleLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto brush = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto brushLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+
+		auto redo = [moduleHandle, pinIndex, style, styleLine, brush, brushLine, at](CSynthEditDocBase* document)
+			{
+				auto added = addWiredModule(document, moduleHandle, pinIndex, kStyleModuleId, style, styleLine, at);
+				if (!added)
+					return;
+
+				// stroked, not filled.
+				if (const auto stroke = pinIndexOf(added, added->GetPlug(L"Stroke")); stroke >= 0)
+					addWiredModule(document, style, stroke, kSolidBrushModuleId, brush, brushLine, brushPosition(at, stroke));
+
+				keepSelected(document, moduleHandle);
+			};
+
+		auto undo = [style, brush](CSynthEditDocBase* document)
+			{
+				deleteModule(document, brush);
+				deleteModule(document, style);
+			};
+
+		redo(document);
+		document->Application()->CommandManager()->DoCheckpoint(L"Add Style", undo, redo);
+	}
+
+	// Adds a Solid Brush left of a Style, wired to its 'pin'. 'shown' is the module the user is working on.
+	void addBrushModule(CUG* style, IPlug* pin, CDocOb* shown)
+	{
+		auto document = style->Document();
+		const auto pinIndex = pinIndexOf(style, pin);
+		if (!document || pinIndex < 0)
+			return;
+
+		const auto r = style->getViewObRect(CF_STRUCTURE_VIEW);
+		const auto at = brushPosition({ r.left, r.top }, pinIndex);
+
+		const auto styleHandle = style->Handle();
+		const auto shownHandle = shown ? shown->Handle() : styleHandle;
+		const auto brush = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto brushLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+
+		auto redo = [styleHandle, shownHandle, pinIndex, brush, brushLine, at](CSynthEditDocBase* document)
+			{
+				if (addWiredModule(document, styleHandle, pinIndex, kSolidBrushModuleId, brush, brushLine, at))
+					keepSelected(document, shownHandle);
+			};
+
+		auto undo = [brush](CSynthEditDocBase* document)
+			{
+				deleteModule(document, brush);
+			};
+
+		redo(document);
+		document->Application()->CommandManager()->DoCheckpoint(L"Add Brush", undo, redo);
+	}
 }
 
 // combine a parameter handle and field type into one 64-bit key, for use in std::map lookup.
@@ -439,8 +604,7 @@ void PropertiesViewModel::OnNotify(Notifier* sender, int lHint, void* pHint)
 		auto line = dynamic_cast<CLine2*>(reinterpret_cast<CDocOb*>(pHint));
 		if (line && line->FromPlug && line->ToPlug)
 		{
-			auto mod = dynamic_cast<CUG*>(currentModule);
-			if (mod && (line->FromPlug->UG() == mod || line->ToPlug->UG() == mod))
+			if (shows(line->FromPlug->UG()) || shows(line->ToPlug->UG()))
 				invalidateView();
 		}
 	}
@@ -537,6 +701,7 @@ void PropertiesBrowser::OnModelWillChange()
 {
 	clear();
 	viewModel.more_converters.clear();
+	viewModel.linkedModules.clear();
 	viewModel.pinNameStates.clear(); // repopulated by Body(); widgets are already gone (clear() above)
 
 	// When the displayed module changes, reset scroll to the top — otherwise a
@@ -826,6 +991,7 @@ void PropertiesBrowser::Body()
 		return;
 
 	viewModel.more_converters.clear();
+	viewModel.linkedModules.clear();
 
 	// Column-divider hit target — added to the Form (as its first child, before the
 	// ScrollPortal) so it is hit-tested LAST: the scrolling content gets first refusal, and
@@ -974,18 +1140,56 @@ void PropertiesBrowser::Body()
 	}
 
 	// Pin rows
-	const bool anyPinsVisible = std::any_of(mod->Plugs.begin(), mod->Plugs.end(),
-		[](auto pin) { return !(pin->DisableIfNotConnected() || (!pin->can_rename() && !pin->can_set_value())); });
+	const auto hasRow = [](IPlug* pin) { return !(pin->DisableIfNotConnected() || (!pin->can_rename() && !pin->can_set_value())); };
 
-	if (anyPinsVisible)
+	const bool canAddStyle = ModuleFactory()->GetById(kStyleModuleId) != nullptr;
+	const bool canAddBrush = ModuleFactory()->GetById(kSolidBrushModuleId) != nullptr;
+
+	// A row for each pin of a module. 'rowName' replaces the pin's name.
+	// 'brushes': a brush pin shows the pins of the brush wired to it, or a '+' that adds one.
+	std::function<void(CUG*, const std::string&, bool)> pinRows;
+	pinRows = [&](CUG* mod, const std::string& rowName, bool brushes)
 	{
-		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
-		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
-
 		for (auto pin : mod->Plugs)
 		{
-			if (pin->DisableIfNotConnected() || (!pin->can_rename() && !pin->can_set_value()))
+			if (!hasRow(pin))
 				continue;
+
+			if (auto brush = brushes ? wiredSource(pin, "brush") : nullptr)
+			{
+				viewModel.linkedModules.push_back(brush);
+				const auto pinName = WStringToUtf8(pin->getName());
+
+				// a brush that is only a colour is the row.
+				const auto isColor = [&](IPlug* p) { return hasRow(p) && p->getDatatype() == DT_STRUCT && p->getClassName() == "color"; };
+				if (1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), hasRow) && 1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), isColor))
+				{
+					pinRows(brush, pinName, false);
+					continue;
+				}
+
+				gmpi::ui::Label name(pinName, { 0, 0, 0, rowHeight() });
+				pinRows(brush, {}, false);
+				continue;
+			}
+
+			if (brushes && canAddBrush && takesObject(pin, "brush") && !pin->HasActiveConnections())
+			{
+				gmpi::ui::Grid row(
+					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+					, {}
+				);
+				gmpi::ui::Label name(WStringToUtf8(pin->getName()));
+
+				auto add = std::make_unique<gmpi::ui::builder::ButtonView>("+");
+				add->onClick = [this, mod, pin]()
+					{
+						if (moduleStillShown(mod))
+							addBrushModule(mod, pin, viewModel.currentModule); // LAST: the view is rebuilt, this button with it
+					};
+				gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(add));
+				continue;
+			}
 
 			constexpr float buttonWidth{ 20 };
 			const auto isFilename = (pin->getDatatype() == DT_TEXT || pin->getDatatype() == DT_STRING_UTF8) && pin->is_filename();
@@ -1040,7 +1244,7 @@ void PropertiesBrowser::Body()
 			}
 			else
 			{
-				gmpi::ui::Label label(WStringToUtf8(pin->getName()));
+				gmpi::ui::Label label(rowName.empty() ? WStringToUtf8(pin->getName()) : rowName);
 			}
 
 			// value cell — only for pins that set their own value: an unconnected settable input,
@@ -1290,6 +1494,55 @@ void PropertiesBrowser::Body()
 				}
 			}
 		}
+	};
+
+	if (std::any_of(mod->Plugs.begin(), mod->Plugs.end(), hasRow))
+	{
+		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
+		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
+
+		pinRows(mod, {}, false);
+	}
+
+	// Style: the Style module wired to each Style pin, as a drawing program shows a shape's fill and stroke.
+	for (auto pin : mod->Plugs)
+	{
+		if (pin->DisableIfNotConnected() || !takesObject(pin, "style"))
+			continue;
+
+		auto style = wiredSource(pin, "style");
+		if (!style && (pin->HasActiveConnections() || !canAddStyle))
+			continue;
+
+		auto title = pin->getName();
+		for (auto& ch : title)
+			ch = static_cast<wchar_t>(std::towupper(ch));
+
+		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
+
+		if (style)
+		{
+			gmpi::ui::Label heading(WStringToUtf8(title), { 0, 0, 0, headingHeight });
+
+			viewModel.linkedModules.push_back(style);
+			pinRows(style, {}, true);
+			continue;
+		}
+
+		// none yet: '+' adds one, stroked.
+		gmpi::ui::Grid row(
+			  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+			, {}
+		);
+		gmpi::ui::Label heading(WStringToUtf8(title));
+
+		auto add = std::make_unique<gmpi::ui::builder::ButtonView>("+");
+		add->onClick = [this, mod, pin]()
+			{
+				if (moduleStillShown(mod))
+					addStyleModule(mod, pin); // LAST: the view is rebuilt, this button with it
+			};
+		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(add));
 	}
 
 	// Parameters: gather first, then emit if non-empty.
