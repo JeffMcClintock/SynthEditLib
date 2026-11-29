@@ -139,6 +139,9 @@ enum class CableType;
 		virtual void HighlightFeedback(std::list< std::pair<feedbackPinUi, feedbackPinUi> >& feedbackConnectors) = 0;
 		virtual void ClearFeedbackHighlights() = 0;
 		virtual SE2::IViewChild* createModulePicker(SE2::ViewBase*) = 0;
+		// A module storing the default of one of its own GUI pins (synthedit::IDesigner). notify: the edit is
+		// complete, record undo and refresh the views. False where the design can't be edited, which is the default.
+		virtual bool SetPinDefault(int32_t /*moduleHandle*/, int32_t /*pinId*/, int32_t /*size*/, const uint8_t* /*data*/, bool /*notify*/) { return false; }
 		// - HERE --
 	};
 }

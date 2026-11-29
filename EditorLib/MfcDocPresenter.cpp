@@ -9,6 +9,8 @@
 #include "helpers/browseto.h"
 
 #include "MfcDocPresenter.h"
+#include "conversion.h"
+#include "RawConversions.h"
 
 #include "Application.h"
 #include "SynthEditDocBase.h"
@@ -917,6 +919,87 @@ gmpi::drawing::Rect MfcDocPresenterBase::GetModuleRect(int handle)
 		};
 	}
 	return {};
+}
+
+// a module's GUI pin that stores its own default: an input with nothing wired to it, not bound to a parameter.
+static CPlug4* findOwnValuePin(CSynthEditDocBase* document, int32_t moduleHandle, int32_t pinId)
+{
+	auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(moduleHandle));
+	if (!module)
+		return {};
+
+	for (auto plug : module->Plugs)
+	{
+		if (plug->isUiPlug() && plug->getPlugDescID() == pinId)
+		{
+			const bool ownValue = plug->can_set_value() && !plug->isParameterPlug() && !plug->isHostControlledPlug() && !plug->HasActiveConnections();
+			return ownValue ? plug : nullptr;
+		}
+	}
+	return {};
+}
+
+// A module editing its own design (synthedit::IDesigner).
+bool MfcDocPresenter::SetPinDefault(int32_t moduleHandle, int32_t pinId, int32_t size, const uint8_t* data, bool notify)
+{
+	if (!editEnabled())
+		return false;
+
+	auto document = container->Document();
+	auto plug = findOwnValuePin(document, moduleHandle, pinId);
+	if (!plug)
+		return false;
+
+	int datatype = plug->getDatatype();
+	switch (datatype)
+	{
+	case DT_ENUM: // a GUI module's enum pin is an int (as in ViewBase::BuildModules)
+		datatype = DT_INT;
+		break;
+	case DT_FLOAT: case DT_DOUBLE: case DT_INT: case DT_INT64: case DT_BOOL: case DT_TEXT: case DT_STRING_UTF8: case DT_BLOB:
+		break;
+	default:
+		return false; // no text form
+	}
+	const auto value = Utf8ToWstring(RawToUtf8B(datatype, data, static_cast<size_t>(size)));
+
+	const std::pair key{ moduleHandle, pinId };
+	if (!notify)
+	{
+		// mid-gesture: store it without rebuilding the views (and the module doing the dragging).
+		pinDefaultsBeforeGesture.try_emplace(key, plug->GetDefault());
+		plug->SetDefaultQuiet(value);
+		document->SetModified();
+		return true;
+	}
+
+	auto before = plug->GetDefault();
+	if (auto it = pinDefaultsBeforeGesture.find(key); it != pinDefaultsBeforeGesture.end())
+	{
+		before = it->second;
+		pinDefaultsBeforeGesture.erase(it);
+	}
+
+	if (before == value)
+	{
+		plug->SetDefaultQuiet(value);
+		return true;
+	}
+
+	plug->SetDefaultQuiet(before); // SetDefault skips its notifications for a value the pin already holds
+	plug->SetDefault(value);
+
+	const auto set = [moduleHandle, pinId](CSynthEditDocBase* doc, const std::wstring& v)
+	{
+		if (auto p = findOwnValuePin(doc, moduleHandle, pinId); p)
+			p->SetDefault(v);
+	};
+	document->Application()->CommandManager()->DoCheckpoint(
+		L"Edit " + plug->getName(),
+		[set, before](CSynthEditDocBase* doc) { set(doc, before); },
+		[set, value](CSynthEditDocBase* doc) { set(doc, value); });
+
+	return true;
 }
 
 void MfcDocPresenter::ResizeModule(int handle, int dragNodeX, int dragNodeY, gmpi::drawing::Size offset)

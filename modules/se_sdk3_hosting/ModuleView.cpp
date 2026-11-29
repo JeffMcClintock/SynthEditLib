@@ -239,6 +239,19 @@ namespace SE2
 		return gmpi::ReturnCode::Ok;
 	}
 
+	bool GmpiHelper::canDesign() const
+	{
+		return moduleview.parent && moduleview.parent->Presenter() && moduleview.parent->Presenter()->editEnabled();
+	}
+
+	gmpi::ReturnCode GmpiHelper::setPinDefault(int32_t pinId, int32_t size, const uint8_t* data, bool notify)
+	{
+		if (!canDesign()) // not every way of locking a panel rebuilds the view
+			return gmpi::ReturnCode::Fail;
+
+		return moduleview.parent->Presenter()->SetPinDefault(moduleview.handle, pinId, size, data, notify) ? gmpi::ReturnCode::Ok : gmpi::ReturnCode::Fail;
+	}
+
 	void ModuleView::listGuiPins(synthedit::IPinsCallback* callback)
 	{
 		if (!moduleInfo)

@@ -10,6 +10,7 @@
 #include "Extensions/PinCount.h"
 #include "Extensions/ParentSize.h"
 #include "Extensions/DrawsInParent.h"
+#include "Extensions/Designer.h"
 
 #include "Core/GmpiSdkCommon.h"
 #include "Core/GmpiApiEditor.h"
@@ -99,6 +100,7 @@ namespace SE2
 		, public synthedit::IPinCount
 		, public synthedit::IParentSize
 		, public synthedit::IDrawsInParent
+		, public synthedit::IDesigner
 	{
 		class ModuleView& moduleview;
 	public:
@@ -150,9 +152,23 @@ namespace SE2
 		bool isInPanelSubView() const;
 		void noteDrawsInParent();
 
+		// IDesigner
+		gmpi::ReturnCode setPinDefault(int32_t pinId, int32_t size, const uint8_t* data, bool notify) override;
+		bool canDesign() const;
+
 		gmpi::ReturnCode queryInterface(const gmpi::api::Guid* iid, void** returnInterface) override
 		{
 			*returnInterface = {};
+			// only offered where the design can be edited. Locking the panel rebuilds the view, and us with it.
+			if (*iid == synthedit::IDesigner::guid)
+			{
+				if (!canDesign())
+					return gmpi::ReturnCode::NoSupport;
+
+				*returnInterface = static_cast<synthedit::IDesigner*>(this);
+				addRef();
+				return gmpi::ReturnCode::Ok;
+			}
 			// only offered inside a panel sub-view; fixed for our lifetime because the module's parent never changes.
 			if (*iid == synthedit::IDrawsInParent::guid && isInPanelSubView())
 			{

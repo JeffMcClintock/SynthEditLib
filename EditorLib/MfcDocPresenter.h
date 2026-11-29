@@ -280,6 +280,7 @@ class MfcDocPresenter : public MfcDocPresenterBase, public se_sdk::TimerClient
 
 	bool viewDirty;
 	int viewType;
+	std::map<std::pair<int32_t, int32_t>, std::wstring> pinDefaultsBeforeGesture; // by module handle and pin, see SetPinDefault
 //	std::unique_ptr<GmpiSdk::ContextMenuHelper::ContextMenuCallbacks> contextMenuCallbacks;
 	bool isDraggingModules{};
   gmpi::drawing::SizeL DraggingModulesOffset = {};
@@ -368,6 +369,7 @@ public:
 	void DragSelection(gmpi::drawing::Size) override;
 	void NotDragging() override;
 	void ResizeModule(int handle, int dragNodeX, int dragNodeY, gmpi::drawing::Size) override;
+	bool SetPinDefault(int32_t moduleHandle, int32_t pinId, int32_t size, const uint8_t* data, bool notify) override;
 	int32_t OnCommand(PresenterCommand c, int32_t moduleHandle = -1) override;
 		// - HERE --
 

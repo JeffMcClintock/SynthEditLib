@@ -20,11 +20,14 @@
 #include "helpers/BitmapMask.h"
 #include "helpers/AnimatedBitmap.h"
 #include "helpers/SvgParser.h"
+#include "helpers/ContextMenuHelper.h"
+#include "backends/Gfx_base.h" // a geometry sink that turns arcs and quadratics into cubics
 #include "NumberEditClient.h"
 #include "Extensions/EmbeddedFile.h"
 #include "Extensions/PinCount.h"
 #include "Extensions/ParentSize.h"
 #include "Extensions/DrawsInParent.h"
+#include "Extensions/Designer.h"
 #include "../shared/unicode_conversion.h"
 #include "mfc_emulation.h"
 
@@ -3695,6 +3698,774 @@ auto r18 = gmpi::Register<RenderGeometry>::withXml(R"XML(
       <Pin name="Transform" datatype="struct:transform"/>
       <Pin name="Clip" datatype="object:path"/>
       <Pin name="Auto Size" datatype="bool" isMinimised="true"/>
+    </GUI>
+  </Plugin>
+</PluginList>
+)XML");
+}
+
+// One point of a path being edited.
+struct PathNode
+{
+    Point pos{};
+    Point in{};    // control point of the curve arriving here; pos when there is none
+    Point out{};   // control point of the curve leaving here; likewise
+    bool curve{};  // the segment arriving here is a cubic. On a figure's first point, that is its closing segment.
+    bool starts{}; // first point of a figure
+    bool closes{}; // last point of a closed figure
+};
+
+// Collects a path as PathNodes. The base class turns arcs and quadratics into cubics.
+struct PathNodeSink final : public se::generic_graphics::GeometrySink
+{
+    std::vector<PathNode>& nodes;
+
+    explicit PathNodeSink(std::vector<PathNode>& n) : nodes(n) {}
+
+    void beginFigure(Point p, FigureBegin figureBegin) override
+    {
+        se::generic_graphics::GeometrySink::beginFigure(p, figureBegin);
+        nodes.push_back({ p, p, p, false, true });
+    }
+    void addLine(Point p) override
+    {
+        lastPoint = p;
+        nodes.push_back({ p, p, p });
+    }
+    void addBezier(const BezierSegment* bezier) override
+    {
+        lastPoint = bezier->point3;
+        nodes.back().out = bezier->point1;
+        nodes.push_back({ bezier->point3, bezier->point2, bezier->point3, true });
+    }
+    void endFigure(FigureEnd figureEnd) override
+    {
+        if (figureEnd == FigureEnd::Closed)
+            nodes.back().closes = true;
+    }
+    void setFillMode(FillMode) override {}
+};
+
+// Draws Path (SVG path data, origin at our centre). Where the host lets us design (synthedit::IDesigner: the editor, panel
+// unlocked) the mouse reshapes it, and the result is stored as the Path pin's default.
+// Click adds a point (drag for a curve, Shift starts a new figure, on the path inserts one); drag points and their handles;
+// Alt-click switches a segment between line and curve; clicking the first point closes the figure; right-click for the rest.
+class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer
+{
+    In<std::string> pinPath;
+
+    gmpi::shared_ptr<synthedit::IDesigner> designer; // null = display only
+
+    std::vector<PathNode> nodes;
+    std::string loaded;            // the Path pin's value, as the document has it
+    std::string current;           // 'nodes' as path data
+    bool edited{};                 // changed since the mouse gesture began
+    int selected = -1;
+    enum class Drag { None, Point, In, Out, NewPoint } drag = Drag::None;
+    Size grabOffset{};             // from the pointer to the thing dragged
+    Point downPoint{};
+    Point pointer{};               // latest position, for the context menu
+
+    static constexpr float kPointReach = 6.0f; // how near counts as a hit, in DIPs
+    static constexpr float kHandleReach = 5.0f;
+    static constexpr float kPathReach = 4.0f;
+
+    struct Segment { int from, to; }; // 'to' is the figure's first point for a closing segment
+
+    static Point lerp(Point a, Point b, float t) { return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t }; }
+    static bool same(Point a, Point b) { return a.x == b.x && a.y == b.y; }
+    static float distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
+    static Point snap(Point p) { return { std::round(p.x * 4.0f) * 0.25f, std::round(p.y * 4.0f) * 0.25f }; }
+
+    // distance from p to the line a-b, and how far along it (0-1) the nearest point is.
+    static float distanceToLine(Point p, Point a, Point b, float& t)
+    {
+        const float dx = b.x - a.x, dy = b.y - a.y;
+        const float length2 = dx * dx + dy * dy;
+        t = length2 > 1e-6f ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0.0f, 1.0f) : 0.0f;
+        return distance(p, lerp(a, b, t));
+    }
+
+    static Point curveAt(Point p0, Point p1, Point p2, Point p3, float t)
+    {
+        const Point q0 = lerp(p0, p1, t), q1 = lerp(p1, p2, t), q2 = lerp(p2, p3, t);
+        return lerp(lerp(q0, q1, t), lerp(q1, q2, t), t);
+    }
+
+    static float distanceToCurve(Point p, Point p0, Point p1, Point p2, Point p3, float& t)
+    {
+        constexpr int steps = 24;
+        float best = (std::numeric_limits<float>::max)();
+        Point from = p0;
+        for (int i = 1; i <= steps; ++i)
+        {
+            const Point to = curveAt(p0, p1, p2, p3, static_cast<float>(i) / steps);
+            float along;
+            if (const float d = distanceToLine(p, from, to, along); d < best)
+            {
+                best = d;
+                t = (i - 1 + along) / steps;
+            }
+            from = to;
+        }
+        return best;
+    }
+
+    int figureStart(int i) const
+    {
+        while (i > 0 && !nodes[i].starts)
+            --i;
+        return i;
+    }
+
+    int figureEnd(int i) const
+    {
+        while (i + 1 < static_cast<int>(nodes.size()) && !nodes[i + 1].starts)
+            ++i;
+        return i;
+    }
+
+    bool arriving(int i, Segment& s) const
+    {
+        if (!nodes[i].starts)
+        {
+            s = { i - 1, i };
+            return true;
+        }
+
+        const int last = figureEnd(i);
+        s = { last, i };
+        return nodes[last].closes;
+    }
+
+    bool leaving(int i, Segment& s) const
+    {
+        const int last = figureEnd(i);
+        s = { i, i < last ? i + 1 : figureStart(i) };
+        return i < last || nodes[last].closes;
+    }
+
+    // which of a point's curve handles to show: not one that sits on the point. The last point of an open figure may have one waiting for the next point.
+    struct Handles { bool in, out; };
+    Handles handles(int i) const
+    {
+        const auto& n = nodes[i];
+        Segment s;
+        const bool in = arriving(i, s) && nodes[s.to].curve && !same(n.in, n.pos);
+        const bool out = (!leaving(i, s) || nodes[s.to].curve) && !same(n.out, n.pos);
+        return { in, out };
+    }
+
+    void load(const std::string& text)
+    {
+        nodes.clear();
+        {
+            GeometrySink sink;
+            *AccessPtr::put(sink) = new PathNodeSink(nodes);
+            SvgParser::detail::BoundsAccumulator extent;
+            SvgParser::detail::PathBuilder builder{ sink, extent };
+            SvgParser::detail::parsePathData(text, builder);
+        }
+
+        // a closing curve that ends back on the figure's first point belongs to that point.
+        for (int i = static_cast<int>(nodes.size()) - 1; i > 0; --i)
+        {
+            const auto n = nodes[i];
+            if (!n.closes || !n.curve || n.starts)
+                continue;
+
+            auto& first = nodes[figureStart(i)];
+            if (distance(n.pos, first.pos) > 0.001f)
+                continue;
+
+            first.curve = true;
+            first.in = n.in;
+            nodes.erase(nodes.begin() + i);
+            nodes[i - 1].closes = true;
+        }
+
+        current = pathData();
+    }
+
+    static std::string number(float v)
+    {
+        char text[32];
+        snprintf(text, sizeof(text), "%.4f", v);
+        std::string s(text);
+        s.erase(s.find_last_not_of('0') + 1);
+        if (s.back() == '.')
+            s.pop_back();
+        return s == "-0" ? "0" : s;
+    }
+
+    static std::string xy(Point p) { return number(p.x) + ' ' + number(p.y); }
+
+    std::string pathData() const
+    {
+        std::string d;
+        for (int i = 0; i < static_cast<int>(nodes.size()); ++i)
+        {
+            const auto& n = nodes[i];
+            if (!d.empty())
+                d += ' ';
+
+            if (n.starts)
+                d += "M " + xy(n.pos);
+            else if (n.curve)
+                d += "C " + xy(nodes[i - 1].out) + ' ' + xy(n.in) + ' ' + xy(n.pos);
+            else
+                d += "L " + xy(n.pos);
+
+            if (n.closes)
+            {
+                if (const auto& first = nodes[figureStart(i)]; first.curve)
+                    d += " C " + xy(n.out) + ' ' + xy(first.in) + ' ' + xy(first.pos);
+                d += " Z";
+            }
+        }
+        return d;
+    }
+
+    template<typename Map>
+    PathGeometry outline(Factory factory, Map map) const
+    {
+        auto geometry = factory.createPathGeometry();
+        auto sink = geometry.open();
+
+        const int count = static_cast<int>(nodes.size());
+        for (int i = 0; i < count; ++i)
+        {
+            const auto& n = nodes[i];
+            if (n.starts)
+                sink.beginFigure(map(n.pos), FigureBegin::Hollow);
+            else if (n.curve)
+                sink.addBezier({ map(nodes[i - 1].out), map(n.in), map(n.pos) });
+            else
+                sink.addLine(map(n.pos));
+
+            if (i + 1 == count || nodes[i + 1].starts)
+            {
+                const auto& first = nodes[figureStart(i)];
+                if (n.closes && first.curve)
+                    sink.addBezier({ map(n.out), map(first.in), map(first.pos) });
+                sink.endFigure(n.closes ? FigureEnd::Closed : FigureEnd::Open);
+            }
+        }
+
+        sink.close();
+        return geometry;
+    }
+
+    // the path's coordinates to ours: its origin is our centre.
+    Matrix3x2 toView() const
+    {
+        return makeTranslation((bounds.left + bounds.right) * 0.5f, (bounds.top + bounds.bottom) * 0.5f);
+    }
+
+    void redraw()
+    {
+        if (drawingHost)
+            drawingHost->invalidateRect(&bounds);
+    }
+
+    // Hand the path to the document. notify: the gesture is over (one undo step; the host may now replace us).
+    void store(bool notify)
+    {
+        if (ReturnCode::Ok == designer->setPinDefault(pinPath.id, static_cast<int32_t>(current.size()), reinterpret_cast<const uint8_t*>(current.data()), notify))
+        {
+            loaded = current;
+            return;
+        }
+
+        // the pin's value comes from a wire: not ours to change.
+        load(loaded);
+        selected = -1;
+        drag = Drag::None;
+        edited = false;
+    }
+
+    // call after anything that may have altered the path.
+    void changed()
+    {
+        if (auto d = pathData(); d != current)
+        {
+            current = std::move(d);
+            edited = true;
+            store(false);
+        }
+        redraw();
+    }
+
+    void gestureDone()
+    {
+        if (edited)
+        {
+            edited = false;
+            store(true);
+        }
+    }
+
+    int pointAt(Point p, const Matrix3x2& view) const
+    {
+        for (int i = static_cast<int>(nodes.size()) - 1; i >= 0; --i)
+        {
+            if (distance(p, transformPoint(view, nodes[i].pos)) <= kPointReach)
+                return i;
+        }
+        return -1;
+    }
+
+    // a handle of the selected point.
+    Drag handleAt(Point p, const Matrix3x2& view) const
+    {
+        if (selected < 0)
+            return Drag::None;
+
+        const auto& n = nodes[selected];
+        const auto shown = handles(selected);
+        if (shown.in && distance(p, transformPoint(view, n.in)) <= kHandleReach)
+            return Drag::In;
+        if (shown.out && distance(p, transformPoint(view, n.out)) <= kHandleReach)
+            return Drag::Out;
+        return Drag::None;
+    }
+
+    bool segmentAt(Point p, const Matrix3x2& view, Segment& found, float& t) const
+    {
+        float nearest = kPathReach;
+        bool hit{};
+        for (int i = 0; i < static_cast<int>(nodes.size()); ++i)
+        {
+            Segment s;
+            if (!arriving(i, s))
+                continue;
+
+            const auto& a = nodes[s.from];
+            const auto& b = nodes[s.to];
+            const auto from = transformPoint(view, a.pos), to = transformPoint(view, b.pos);
+            float along{};
+            const float d = b.curve
+                ? distanceToCurve(p, from, transformPoint(view, a.out), transformPoint(view, b.in), to, along)
+                : distanceToLine(p, from, to, along);
+
+            if (d < nearest)
+            {
+                nearest = d;
+                found = s;
+                t = along;
+                hit = true;
+            }
+        }
+        return hit;
+    }
+
+    void addPoint(Point p, bool newFigure)
+    {
+        PathNode n{ p, p, p };
+        n.starts = newFigure || nodes.empty() || nodes.back().closes;
+        n.curve = !n.starts && !same(nodes.back().out, nodes.back().pos); // the last point's handle was waiting for this
+        nodes.push_back(n);
+        selected = static_cast<int>(nodes.size()) - 1;
+    }
+
+    void insertPoint(Segment s, float t)
+    {
+        auto& a = nodes[s.from];
+        auto& b = nodes[s.to];
+
+        PathNode n;
+        if (b.curve)
+        {
+            const Point q0 = lerp(a.pos, a.out, t), q1 = lerp(a.out, b.in, t), q2 = lerp(b.in, b.pos, t);
+            const Point r0 = lerp(q0, q1, t), r1 = lerp(q1, q2, t);
+            n = { lerp(r0, r1, t), r0, r1, true };
+            a.out = q0;
+            b.in = q2;
+        }
+        else
+        {
+            n.pos = n.in = n.out = snap(lerp(a.pos, b.pos, t));
+        }
+
+        if (s.to <= s.from) // on the closing segment: the new point is the figure's last
+        {
+            n.closes = true;
+            a.closes = false;
+        }
+
+        selected = s.from + 1;
+        nodes.insert(nodes.begin() + selected, n);
+    }
+
+    void deletePoint(int i)
+    {
+        const int first = figureStart(i), last = figureEnd(i);
+        const auto gone = nodes[i];
+        nodes.erase(nodes.begin() + i);
+
+        if (first != last) // the rest of its figure carries on
+        {
+            if (gone.starts)
+            {
+                nodes[i].starts = true;
+                nodes[i].curve = gone.curve;
+            }
+            if (gone.closes)
+                nodes[i - 1].closes = true;
+
+            if (last - first == 1) // one point left: nothing to close
+                nodes[first].closes = nodes[first].curve = false;
+        }
+
+        selected = -1;
+        drag = Drag::None;
+    }
+
+    void toggleCurve(Segment s)
+    {
+        auto& a = nodes[s.from];
+        auto& b = nodes[s.to];
+        b.curve = !b.curve;
+        a.out = b.curve ? lerp(a.pos, b.pos, 1.0f / 3.0f) : a.pos;
+        b.in = b.curve ? lerp(a.pos, b.pos, 2.0f / 3.0f) : b.pos;
+    }
+
+    void toggleClosed(int i)
+    {
+        auto& first = nodes[figureStart(i)];
+        auto& last = nodes[figureEnd(i)];
+        last.closes = !last.closes;
+
+        if (last.closes) // with a curve, if either end has a handle ready for it
+        {
+            first.curve = !same(last.out, last.pos) || !same(first.in, first.pos);
+        }
+        else
+        {
+            first.curve = false;
+            first.in = first.pos;
+            last.out = last.pos;
+        }
+    }
+
+public:
+    PathEditor()
+    {
+        // new text replaces the path, local edits included. The same text again (a pin is notified twice) does not.
+        pinPath.onUpdate = [this](PinBase*)
+            {
+                if (pinPath.value == loaded)
+                    return;
+
+                loaded = pinPath.value;
+                load(loaded);
+                selected = -1;
+                drag = Drag::None;
+                edited = false;
+                redraw();
+            };
+    }
+
+    ReturnCode setHost(gmpi::api::IUnknown* phost) override
+    {
+        designer = nullptr;
+        if (phost)
+            phost->queryInterface(&synthedit::IDesigner::guid, designer.put_void());
+
+        return PluginEditor::setHost(phost);
+    }
+
+    ReturnCode hitTest(gmpi::drawing::Point /*point*/, int32_t /*flags*/) override
+    {
+        return designer ? ReturnCode::Ok : ReturnCode::Fail;
+    }
+
+    // Layer 0 = the path. Layer 4 = editor guide, drawn only where the panel can be edited: the points and handles.
+    ReturnCode renderLayer(gmpi::drawing::api::IDeviceContext* drawingContext, int32_t layer) override
+    {
+        if (layer != 0 && layer != 4)
+            return ReturnCode::NoSupport;
+
+        Graphics g(drawingContext);
+        ClipDrawingToBounds _(g, bounds);
+
+        const auto view = toView();
+        const auto at = [&view](Point p) { return transformPoint(view, p); };
+
+        if (layer == 0)
+        {
+            if (!nodes.empty())
+            {
+                auto path = outline(g.getFactory(), at);
+                g.drawGeometry(path, g.createSolidColorBrush(Colors::White), 1.0f);
+            }
+            return ReturnCode::Ok;
+        }
+
+        auto guide = g.createSolidColorBrush(Colors::Orange);
+        auto light = g.createSolidColorBrush(Colors::White);
+        auto dark = g.createSolidColorBrush(Color{ 0.1f, 0.1f, 0.1f, 1.0f });
+
+        // where a click adds a point, and the path's origin.
+        {
+            StrokeStyleProperties dotted{};
+            dotted.lineCap = CapStyle::Round; // Flat caps don't draw dots on Windows.
+            dotted.dashStyle = DashStyle::Dot;
+
+            g.drawRectangle({ bounds.left + 0.5f, bounds.top + 0.5f, bounds.right - 0.5f, bounds.bottom - 0.5f }, guide, 1.0f, g.getFactory().createStrokeStyle(dotted));
+
+            const auto origin = at({});
+            g.drawLine({ origin.x - 4.0f, origin.y }, { origin.x + 4.0f, origin.y }, guide, 1.0f);
+            g.drawLine({ origin.x, origin.y - 4.0f }, { origin.x, origin.y + 4.0f }, guide, 1.0f);
+        }
+
+        if (nodes.empty())
+            return ReturnCode::Ok;
+
+        auto path = outline(g.getFactory(), at);
+        g.drawGeometry(path, guide, 1.0f);
+
+        // points: a figure's first is round, the selected one filled.
+        for (int i = 0; i < static_cast<int>(nodes.size()); ++i)
+        {
+            const auto p = at(nodes[i].pos);
+            auto& fill = i == selected ? guide : light;
+            if (nodes[i].starts)
+            {
+                g.fillCircle(p, 4.0f, fill);
+                g.drawCircle(p, 4.0f, dark, 1.0f);
+            }
+            else
+            {
+                const Rect r{ p.x - 3.5f, p.y - 3.5f, p.x + 3.5f, p.y + 3.5f };
+                g.fillRectangle(r, fill);
+                g.drawRectangle(r, dark, 1.0f);
+            }
+        }
+
+        // the selected point's curve handles.
+        if (selected >= 0)
+        {
+            const auto& n = nodes[selected];
+            const auto shown = handles(selected);
+            for (const auto& [show, handle] : { std::pair{ shown.in, n.in }, std::pair{ shown.out, n.out } })
+            {
+                if (!show)
+                    continue;
+
+                const auto h = at(handle);
+                g.drawLine(at(n.pos), h, guide, 1.0f);
+                g.fillCircle(h, 3.0f, light);
+                g.drawCircle(h, 3.0f, dark, 1.0f);
+            }
+        }
+
+        return ReturnCode::Ok;
+    }
+
+    gmpi::ReturnCode onPointerDown(gmpi::drawing::Point point, int32_t flags) override
+    {
+        pointer = point;
+
+        if (!designer || 0 == (flags & static_cast<int32_t>(gmpi::api::PointerFlags::FirstButton)))
+            return ReturnCode::Unhandled; // a right-click goes on to the context menu
+
+        const auto view = toView();
+        Matrix3x2 toPath;
+        if (!tryInvert(view, toPath))
+            return ReturnCode::Unhandled;
+
+        const auto p = transformPoint(toPath, point);
+        downPoint = point;
+
+        Segment segment{};
+        float along{};
+        if (const auto handle = handleAt(point, view); handle != Drag::None)
+        {
+            drag = handle;
+            grabOffset = (handle == Drag::In ? nodes[selected].in : nodes[selected].out) - p;
+        }
+        else if (const int i = pointAt(point, view); i >= 0)
+        {
+            if (flags & static_cast<int32_t>(gmpi::api::PointerFlags::KeyAlt))
+            {
+                if (arriving(i, segment) || leaving(i, segment))
+                    toggleCurve(segment);
+            }
+            else if (selected != i && selected >= 0 && nodes[i].starts && selected == figureEnd(i) && !nodes[selected].closes)
+            {
+                toggleClosed(i); // the pen has come back to where it started
+            }
+
+            selected = i;
+            drag = Drag::Point;
+            grabOffset = nodes[i].pos - p;
+        }
+        else if (segmentAt(point, view, segment, along))
+        {
+            insertPoint(segment, along);
+            drag = Drag::Point;
+            grabOffset = nodes[selected].pos - p;
+        }
+        else
+        {
+            addPoint(snap(p), 0 != (flags & static_cast<int32_t>(gmpi::api::PointerFlags::KeyShift)));
+            drag = Drag::NewPoint;
+        }
+
+        inputHost->setCapture();
+        changed();
+        return ReturnCode::Ok;
+    }
+
+    gmpi::ReturnCode onPointerMove(gmpi::drawing::Point point, int32_t /*flags*/) override
+    {
+        pointer = point;
+
+        bool captured{};
+        inputHost->getCapture(captured);
+        if (!captured || drag == Drag::None || selected < 0)
+            return ReturnCode::Unhandled;
+
+        Matrix3x2 toPath;
+        if (!tryInvert(toView(), toPath))
+            return ReturnCode::Unhandled;
+
+        const auto p = transformPoint(toPath, point);
+        auto& n = nodes[selected];
+
+        switch (drag)
+        {
+        case Drag::Point:
+        {
+            const auto moved = snap(p + grabOffset) - n.pos;
+            n.pos = n.pos + moved;
+            n.in = n.in + moved;
+            n.out = n.out + moved;
+        }
+        break;
+
+        case Drag::In:
+            n.in = snap(p + grabOffset);
+            break;
+
+        case Drag::Out:
+            n.out = snap(p + grabOffset);
+            break;
+
+        case Drag::NewPoint: // dragging out of a new point pulls a handle from it, and its mirror image
+            if (distance(point, downPoint) < 3.0f)
+                break;
+
+            n.out = snap(p);
+            n.in = { 2.0f * n.pos.x - n.out.x, 2.0f * n.pos.y - n.out.y };
+            if (!n.starts && !n.curve)
+            {
+                n.curve = true;
+                auto& before = nodes[selected - 1];
+                before.out = lerp(before.pos, n.pos, 1.0f / 3.0f);
+            }
+            break;
+
+        default:
+            break;
+        }
+
+        changed();
+        return ReturnCode::Ok;
+    }
+
+    gmpi::ReturnCode onPointerUp(gmpi::drawing::Point point, int32_t /*flags*/) override
+    {
+        pointer = point;
+
+        bool captured{};
+        inputHost->getCapture(captured);
+        if (!captured)
+            return ReturnCode::Unhandled;
+
+        inputHost->releaseCapture();
+        drag = Drag::None;
+        gestureDone();
+        return ReturnCode::Ok;
+    }
+
+    gmpi::ReturnCode populateContextMenu(gmpi::drawing::Point /*point*/, gmpi::api::IUnknown* contextMenuItemsSink) override
+    {
+        if (!designer || nodes.empty())
+            return ReturnCode::Unhandled;
+
+        gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+        unknown = contextMenuItemsSink;
+        auto sink = unknown.as<gmpi::api::IContextItemSink>();
+        if (!sink)
+            return ReturnCode::Fail;
+
+        ContextMenuHelper menu(sink.get());
+        menu.addSeparator();
+
+        // 'pointer' because the host's point is not in our coordinates.
+        const int i = pointAt(pointer, toView());
+        if (i < 0)
+        {
+            menu.addItem("Clear Path", [this](int32_t) { nodes.clear(); selected = -1; changed(); gestureDone(); });
+            return ReturnCode::Ok;
+        }
+
+        selected = i;
+        redraw();
+
+        menu.addItem("Delete Point", [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { deletePoint(i); changed(); gestureDone(); } });
+
+        if (Segment s; arriving(i, s) || leaving(i, s))
+        {
+            menu.addItem(nodes[s.to].curve ? "Make Segment a Line" : "Make Segment a Curve",
+                [this, s](int32_t) { if (s.from < static_cast<int>(nodes.size()) && s.to < static_cast<int>(nodes.size())) { toggleCurve(s); changed(); gestureDone(); } });
+        }
+
+        if (figureStart(i) != figureEnd(i))
+        {
+            menu.addItem(nodes[figureEnd(i)].closes ? "Open Path" : "Close Path",
+                [this, i](int32_t) { if (i < static_cast<int>(nodes.size())) { toggleClosed(i); changed(); gestureDone(); } });
+        }
+
+        return ReturnCode::Ok;
+    }
+
+    int32_t addRef() override
+    {
+        return PluginEditor::addRef();
+    }
+
+    int32_t release() override
+    {
+        return PluginEditor::release();
+    }
+
+    ReturnCode queryInterface(const gmpi::api::Guid* iid, void** returnInterface) override
+    {
+        *returnInterface = {};
+
+        if ((*iid) == gmpi::api::IDrawingLayer::guid)
+        {
+            *returnInterface = static_cast<gmpi::api::IDrawingLayer*>(this);
+            PluginEditor::addRef();
+            return ReturnCode::Ok;
+        }
+
+        return PluginEditor::queryInterface(iid, returnInterface);
+    }
+};
+
+namespace
+{
+auto r70 = gmpi::Register<PathEditor>::withXml(R"XML(
+<?xml version="1.0" encoding="utf-8" ?>
+
+<PluginList>
+  <Plugin id="SE: PathEditor" name="Path Editor" category="Experimental/Cadmium" vendor="Jeff McClintock">
+    <GUI graphicsApi="GmpiGui">
+      <Pin name="Path" datatype="string_utf8"/>
     </GUI>
   </Plugin>
 </PluginList>
