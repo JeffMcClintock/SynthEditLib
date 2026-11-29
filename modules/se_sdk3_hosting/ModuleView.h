@@ -538,6 +538,10 @@ namespace SE2
 			pinBrushesInitialized = true;
 		}
 
+		// Label widths, kept across view rebuilds: re-measuring every pin label of every module was most of a rebuild on a big patch.
+		float plugLabelWidth(const std::string& text) { return cachedWidth(plugLabelWidths, tf_plugs_left, text); }
+		float headerWidth(const std::string& text) { return cachedWidth(headerWidths, tf_header, text); }
+
 		gmpi::drawing::TextFormat tf_plugs_left;
 		gmpi::drawing::TextFormat tf_plugs_right;
 		gmpi::drawing::TextFormat tf_header;
@@ -552,6 +556,20 @@ namespace SE2
 		gmpi::drawing::SolidColorBrush zoomedOutBodyBrush;
 		gmpi::drawing::SolidColorBrush mutedBodyBrush;
 		bool pinBrushesInitialized = false;
+
+	private:
+		std::unordered_map<std::string, float> plugLabelWidths;
+		std::unordered_map<std::string, float> headerWidths;
+
+		static float cachedWidth(std::unordered_map<std::string, float>& widths, gmpi::drawing::TextFormat& format, const std::string& text)
+		{
+			auto [it, added] = widths.try_emplace(text, 0.0f);
+			if (added)
+				it->second = format.getTextExtentU(text).width;
+			return it->second;
+		}
+
+	public:
 
 		std::unordered_map< std::string, gmpi::drawing::PathGeometry > outlineCache;
 	};

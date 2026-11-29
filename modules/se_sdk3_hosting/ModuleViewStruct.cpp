@@ -290,8 +290,7 @@ namespace SE2
 		{
 			if (pin.isVisible)
 			{
-				auto s = resources->tf_plugs_left.getTextExtentU(pin.name);
-				minTextWidth = (std::max)(minTextWidth, s.width);
+				minTextWidth = (std::max)(minTextWidth, resources->plugLabelWidth(pin.name));
 			}
 		}
 
@@ -465,7 +464,7 @@ namespace SE2
 	float ModuleViewStruct::headerWidth(sharedGraphicResources_struct* resources)
 	{
 		if (cachedHeaderWidth < 0.0f)
-			cachedHeaderWidth = resources->tf_header.getTextExtentU(name).width;
+			cachedHeaderWidth = resources->headerWidth(name);
 
 		return cachedHeaderWidth;
 	}
