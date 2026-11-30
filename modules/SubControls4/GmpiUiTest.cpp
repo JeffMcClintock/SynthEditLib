@@ -3752,6 +3752,7 @@ struct PathNodeSink final : public se::generic_graphics::GeometrySink
 // drags the module about.
 // Editing: click adds a point (drag for a curve, Shift starts a new figure, on the path inserts one); drag points and their
 // handles; Alt-click switches a segment between line and curve; clicking the first point closes the figure; right-click for the rest.
+// 'Import SVG...' on that menu replaces the path with the shapes of an SVG file.
 class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, public synthedit::IDesignerClient
 {
     In<std::string> pinPath;
@@ -3770,6 +3771,7 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
     Size grabOffset{};             // from the pointer to the thing dragged
     Point downPoint{};
     Point pointer{};               // latest position, for the context menu
+    gmpi::shared_ptr<gmpi::api::IFileDialog> fileDialog; // 'Import SVG', while it is open
     GlowImage glow;                // the Style's, in the path's coordinates
     bool glowDirty = true;
 
@@ -4165,6 +4167,146 @@ class PathEditor final : public PluginEditor, public gmpi::api::IDrawingLayer, p
         }
     }
 
+    // The shapes under 'parent' as path nodes, placed by every transform on the way down.
+    static void importShapes(tinyxml2::XMLElement* parent, const Matrix3x2& placed, std::vector<PathNode>& out)
+    {
+        for (auto* child = parent->FirstChildElement(); child; child = child->NextSiblingElement())
+        {
+            const std::string_view name(child->Name());
+            if (name == "defs" || name == "clipPath" || name == "mask" || name == "symbol" || name == "pattern" || name == "marker")
+                continue; // not drawn where they are written
+
+            if (!SvgParser::detail::resolveStyle({}, child).display)
+                continue;
+
+            auto transform = placed;
+            if (const char* text = child->Attribute("transform"))
+                transform = SvgParser::detail::parseTransform(text) * placed;
+
+            if (name == "g" || name == "a" || name == "svg" || name == "switch")
+            {
+                importShapes(child, transform, out);
+                continue;
+            }
+
+            // one shape. The parser reads the children of what it is given, and ignores transforms.
+            tinyxml2::XMLDocument holder;
+            auto* root = holder.NewElement("svg");
+            holder.InsertEndChild(root);
+            root->InsertEndChild(child->DeepClone(&holder));
+
+            std::vector<PathNode> shape;
+            {
+                GeometrySink sink;
+                *AccessPtr::put(sink) = new PathNodeSink(shape);
+                SvgParser::detail::appendToSink(root, sink);
+            }
+
+            for (auto& n : shape)
+            {
+                n.pos = transformPoint(transform, n.pos);
+                n.in = transformPoint(transform, n.in);
+                n.out = transformPoint(transform, n.out);
+                out.push_back(n);
+            }
+        }
+    }
+
+    // Replaces the path with every shape of an SVG file, the middle of the document at our centre. One undo step.
+    void importSvg(const std::string& filename)
+    {
+        std::string text;
+        {
+            std::ifstream file(std::filesystem::path(std::u8string(filename.begin(), filename.end())), std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        }
+
+        tinyxml2::XMLDocument doc;
+        if (doc.Parse(text.data(), text.size()) != tinyxml2::XML_SUCCESS)
+            return;
+
+        auto* svg = doc.FirstChildElement("svg");
+        if (!svg)
+            return;
+
+        // the size it is drawn at, and its viewBox scaled to that: as the renderer has it.
+        const auto length = [svg](const char* attribute)
+        {
+            const char* value = svg->Attribute(attribute);
+            return value ? SvgParser::detail::parseLength(value, 0.0f, 0.0f) : 0.0f;
+        };
+        Size size{ length("width"), length("height") };
+        Matrix3x2 placed;
+
+        if (const char* viewBox = svg->Attribute("viewBox"))
+        {
+            SvgParser::detail::Scanner scan(viewBox);
+            float x{}, y{}, w{}, h{};
+            if (scan.readNumber(x) && scan.readNumber(y) && scan.readNumber(w) && scan.readNumber(h) && w > 0.0f && h > 0.0f)
+            {
+                if (size.width <= 0.0f)
+                    size.width = w;
+                if (size.height <= 0.0f)
+                    size.height = h;
+
+                placed = makeTranslation(-x, -y) * makeScale(size.width / w, size.height / h);
+            }
+        }
+
+        std::vector<PathNode> imported;
+        importShapes(svg, placed, imported);
+        if (imported.empty())
+            return; // nothing in it to draw: the path stays
+
+        // a document that gives no size is centred on what it draws.
+        Point middle{ size.width * 0.5f, size.height * 0.5f };
+        if (size.width <= 0.0f || size.height <= 0.0f)
+        {
+            Rect extent{ imported.front().pos.x, imported.front().pos.y, imported.front().pos.x, imported.front().pos.y };
+            for (const auto& n : imported)
+            {
+                extent.left = (std::min)(extent.left, n.pos.x);
+                extent.top = (std::min)(extent.top, n.pos.y);
+                extent.right = (std::max)(extent.right, n.pos.x);
+                extent.bottom = (std::max)(extent.bottom, n.pos.y);
+            }
+            middle = { (extent.left + extent.right) * 0.5f, (extent.top + extent.bottom) * 0.5f };
+        }
+
+        for (auto& n : imported)
+        {
+            for (auto point : { &n.pos, &n.in, &n.out })
+            {
+                point->x -= middle.x;
+                point->y -= middle.y;
+            }
+        }
+
+        nodes = std::move(imported);
+        load(pathData()); // as it will be read back
+        selected = clickAdded = -1;
+        drag = Drag::None;
+        edited = false;
+        store(true);
+        redraw();
+    }
+
+    void browseForSvg()
+    {
+        if (!dialogHost)
+            return;
+
+        gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+        dialogHost->createFileDialog(static_cast<int32_t>(gmpi::api::FileDialogType::Open), unknown.put());
+        fileDialog = unknown.as<gmpi::api::IFileDialog>();
+        if (!fileDialog)
+            return;
+
+        fileDialog->addExtension("svg", "SVG image");
+        fileDialog->addExtension("*");
+        fileDialog->showAsync(nullptr, new gmpi::sdk::FileDialogCallback([this](const std::string& filename) { importSvg(filename); }));
+    }
+
 public:
     PathEditor()
     {
@@ -4533,6 +4675,7 @@ public:
         if (!editing)
         {
             menu.addItem("Edit Path", [this](int32_t) { setEditing(true); });
+            menu.addItem("Import SVG...", [this](int32_t) { browseForSvg(); });
             return ReturnCode::Ok;
         }
 
@@ -4561,6 +4704,7 @@ public:
             menu.addItem("Clear Path", [this](int32_t) { nodes.clear(); selected = -1; changed(); gestureDone(); });
         }
 
+        menu.addItem("Import SVG...", [this](int32_t) { browseForSvg(); });
         menu.addItem("Done Editing", [this](int32_t) { setEditing(false); });
         return ReturnCode::Ok;
     }
