@@ -984,29 +984,40 @@ gmpi::ui::builder::View* PropertiesBrowser::createParameterFieldEditorView(
 	return {};
 }
 
-// Removes the brush wired to a Style's Fill or Stroke pin: the brush module, or only the wire when something else uses the brush.
-// Undone as any delete is, from the document's checkpoint.
-void PropertiesBrowser::removeBrush(CUG* style, IPlug* pin)
+// Removes what is wired to a Style pin, or to a Style's Fill or Stroke pin: the module, or only the wire when something
+// else uses it. With a Style go the brushes only it uses. Undone as any delete is, from the document's checkpoint.
+void PropertiesBrowser::removeWired(IPlug* pin, const char* objectClass)
 {
 	auto shown = viewModel.currentModule;
-	auto brush = wiredSource(pin, "brush");
-	auto document = style->Document();
-	if (!shown || !brush || !document)
+	auto source = wiredSource(pin, objectClass);
+	auto document = source ? source->Document() : nullptr;
+	if (!shown || !document)
 		return;
+
+	// the wires leaving a module's outputs, but for those to 'consumer'.
+	const auto usedBesides = [](CUG* module, CUG* consumer)
+	{
+		size_t uses = 0;
+		for (auto out : module->Plugs)
+		{
+			if (out->GetDirection() != DR_OUT)
+				continue;
+
+			for (auto line : out->Connectors())
+			{
+				auto other = line->FromPlug == out ? line->ToPlug : line->FromPlug;
+				uses += (other && other->UG() == consumer) ? 0 : 1;
+			}
+		}
+		return uses;
+	};
 
 	const auto scroll = currentScrollOffset();
 	const auto description = L"Remove " + pin->getName();
 	{
 		SuspendDSP suspend(document->Application());
 
-		size_t uses = 0;
-		for (auto p : brush->Plugs)
-		{
-			if (p->GetDirection() == DR_OUT)
-				uses += p->Connectors().size();
-		}
-
-		if (uses > 1)
+		if (usedBesides(source, nullptr) > 1)
 		{
 			for (auto line : pin->Connectors())
 			{
@@ -1016,7 +1027,17 @@ void PropertiesBrowser::removeBrush(CUG* style, IPlug* pin)
 		}
 		else
 		{
-			brush->OnDelete();
+			std::vector<CUG*> brushes;
+			for (auto in : source->Plugs)
+			{
+				auto brush = wiredSource(in, "brush");
+				if (brush && 0 == usedBesides(brush, source) && std::find(brushes.begin(), brushes.end(), brush) == brushes.end())
+					brushes.push_back(brush);
+			}
+
+			source->OnDelete();
+			for (auto brush : brushes)
+				brush->OnDelete();
 		}
 	}
 	document->Application()->CommandManager()->DoCheckpoint(description);
@@ -1213,7 +1234,7 @@ void PropertiesBrowser::Body()
 				const auto pinName = WStringToUtf8(pin->getName());
 				const auto remove = [&rowButton, this, mod, pin]()
 					{
-						rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeBrush(mod, pin); });
+						rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "brush"); });
 					};
 
 				// a brush that is only a colour is the row.
@@ -1582,22 +1603,25 @@ void PropertiesBrowser::Body()
 
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 
-		if (style)
+		// the heading: '-' removes the Style, '+' adds one, stroked.
 		{
-			gmpi::ui::Label heading(WStringToUtf8(title), { 0, 0, 0, headingHeight });
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+				, {}
+			);
+			gmpi::ui::Label heading(WStringToUtf8(title));
 
-			viewModel.linkedModules.push_back(style);
-			pinRows(style, {}, true, {});
-			continue;
+			if (style)
+				rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "style"); });
+			else
+				rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addStyleModule(mod, pin); });
 		}
 
-		// none yet: '+' adds one, stroked.
-		gmpi::ui::Grid row(
-			  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
-			, {}
-		);
-		gmpi::ui::Label heading(WStringToUtf8(title));
-		rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addStyleModule(mod, pin); });
+		if (style)
+		{
+			viewModel.linkedModules.push_back(style);
+			pinRows(style, {}, true, {});
+		}
 	}
 
 	// Parameters: gather first, then emit if non-empty.

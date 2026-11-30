@@ -249,8 +249,8 @@ class PropertiesBrowser : public gmpi::ui::Form, public gmpi_forms::IObserver
 	void collectRows(gmpi::ui::builder::ViewParent* container);
 	void updateRowHighlight(gmpi::drawing::Point point);
 
-	// '-' on a Fill or Stroke row.
-	void removeBrush(class CUG* style, class IPlug* pin);
+	// '-' on a Style heading, or on a Fill or Stroke row.
+	void removeWired(class IPlug* pin, const char* objectClass);
 
 	// pushes the editor view to the current builder (gmpi::ui::builder::ThreadLocalCurrentBuilder).
 	// returns the (non-owning) view pointer so callers can branch on whether anything was created
