@@ -435,6 +435,30 @@ namespace
 		document->Application()->CommandManager()->DoCheckpoint(L"Add Style", undo, redo);
 	}
 
+	// Sets a pin's default. One undo step.
+	void setDefaultUndoable(IPlug* pin, const std::wstring& value, const wchar_t* description)
+	{
+		auto module = pin->UG();
+		auto document = module->Document();
+		const auto index = pinIndexOf(module, pin);
+		if (!document || index < 0)
+			return;
+
+		const auto set = [handle = module->Handle(), index](std::wstring v)
+			{
+				return [handle, index, v](CSynthEditDocBase* document)
+					{
+						auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle));
+						if (auto pin = module ? module->GetPlug(index) : nullptr)
+							pin->SetDefault(v);
+					};
+			};
+
+		const auto before = pin->GetDefault();
+		pin->SetDefault(value);
+		document->Application()->CommandManager()->DoCheckpoint(description, set(before), set(value));
+	}
+
 	// Adds a module wired to 'pin' of 'target'. 'shown' is the module the user is working on. One undo step.
 	void addSourceModule(CUG* target, IPlug* pin, const wchar_t* typeId, gmpi::drawing::PointL at, CDocOb* shown, const wchar_t* description)
 	{
@@ -1427,8 +1451,10 @@ void PropertiesBrowser::Body()
 	const auto rowButton = [](const char* caption, std::function<void()> onClick)
 	{
 		auto button = std::make_unique<gmpi::ui::builder::ButtonView>(caption);
+		auto* view = button.get();
 		button->onClick = std::move(onClick);
 		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(button));
+		return view;
 	};
 
 	// the editor for a float pin's default.
@@ -1573,6 +1599,7 @@ void PropertiesBrowser::Body()
 	{
 		int rows = 0;
 		bool inGlow = false;
+		bool glowOn = true;
 
 		for (auto pin : mod->Plugs)
 		{
@@ -1592,6 +1619,39 @@ void PropertiesBrowser::Body()
 				}
 				inGlow = glow;
 			}
+
+			// A Style's glow is there or not, as its fill and stroke are: a radius of zero is none.
+			// '+' gives it one, '-' takes it away, and without one its settings are not shown.
+			if (follow && pin->getName() == L"Glow Radius" && pin->getDatatype() == DT_FLOAT && !pin->HasActiveConnections())
+			{
+				glowOn = atof(WStringToUtf8(pin->GetDefault()).c_str()) > 0.0;
+
+				gmpi::ui::Grid row(
+					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+					, {}
+				);
+				gmpi::ui::Label name("Glow");
+
+				auto* button = glowOn
+					? rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) setDefaultUndoable(pin, L"0", L"Remove Glow"); })
+					: rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) setDefaultUndoable(pin, L"4", L"Add Glow"); });
+
+				// the rows change when the radius crosses zero, whoever sets it.
+				auto watch = std::make_unique<StateTypeConverter<std::wstring, bool> >();
+				watch->from.setSource(&pin->m_default);
+				watch->convertForward = [this, shown = glowOn](const std::wstring& value) -> bool
+					{
+						const bool on = atof(WStringToUtf8(value).c_str()) > 0.0;
+						if (on != shown)
+							invalidateView(); // at the next paint: the editor that set it may be mid-commit
+						return on;
+					};
+				watch->init();
+				button->selfOwnedStates.push_back(std::move(watch));
+			}
+
+			if (follow && !glowOn && pin->getName().starts_with(L"Glow"))
+				continue;
 
 			if (auto brush = follow ? wiredSource(pin, "brush") : nullptr)
 			{
