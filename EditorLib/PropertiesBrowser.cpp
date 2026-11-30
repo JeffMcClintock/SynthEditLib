@@ -202,9 +202,9 @@ namespace
 	const wchar_t* const kRadialGradientModuleId = L"SE: RadialGradient";
 	const wchar_t* const kGradientStopModuleId = L"SE: GradientStop";
 
-	// what a Fill or Stroke can be painted with, as the menu lists them (ids from 1).
+	// what a Fill or Stroke can be painted with, in the order they are listed (ids from 1).
 	const wchar_t* const kPaintModuleIds[] = { kSolidBrushModuleId, kLinearGradientModuleId, kRadialGradientModuleId };
-	const char* const kPaintMenu = "Solid=1,Linear Gradient,Radial Gradient";
+	const char* const kPaintNames[] = { "Solid", "Linear Gradient", "Radial Gradient" };
 
 	// where a new module goes on the structure view: a Style left of its module, a brush left of its Style beside the pin it feeds.
 	constexpr int kStyleLeftBy = 132;
@@ -1565,11 +1565,11 @@ void PropertiesBrowser::Body()
 		}
 	};
 
-	// A row for each pin of a module. 'nameCell' draws the row's name in place of the pin's. 'rowEnd' adds a last cell to each row.
-	// 'follow': a brush pin shows the brush wired to it, as a menu of the paints it can be, its pins and a '-' that removes
-	// it, or a '+' that adds one; and a gradient lists its stops.
-	std::function<void(CUG*, bool, const std::function<void()>&, const std::function<void()>&)> pinRows;
-	pinRows = [&](CUG* mod, bool follow, const std::function<void()>& nameCell, const std::function<void()>& rowEnd)
+	// A row for each pin of a module.
+	// 'follow': a brush pin shows the brush wired to it: a row to choose the kind of paint, with a '-' that removes it,
+	// then the brush's own pins; or a '+' that adds one. And a gradient lists its stops.
+	std::function<void(CUG*, bool)> pinRows;
+	pinRows = [&](CUG* mod, bool follow)
 	{
 		for (auto pin : mod->Plugs)
 		{
@@ -1582,52 +1582,46 @@ void PropertiesBrowser::Body()
 			if (auto brush = follow ? wiredSource(pin, "brush") : nullptr)
 			{
 				viewModel.linkedModules.push_back(brush);
-				const auto remove = [&rowButton, this, mod, pin]()
+				{
+					gmpi::ui::Grid row(
+						  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f), rowHeight() } }
+						, {}
+					);
+					gmpi::ui::Label name(WStringToUtf8(pin->getName()));
+
+					// the kind of paint. A brush of some other kind is only named.
+					std::vector<gmpi::ui::ComboBox::Item> paints;
+					std::optional<int32_t> kind;
+					for (int32_t i = 0; i < static_cast<int32_t>(std::size(kPaintModuleIds)); ++i)
 					{
-						rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "brush"); });
-					};
+						if (ModuleFactory()->GetById(kPaintModuleIds[i]))
+							paints.push_back({ kPaintNames[i], i + 1 });
+						if (brush->getType()->UniqueId() == kPaintModuleIds[i])
+							kind = i + 1;
+					}
 
-				// the name is a menu: solid, or a gradient.
-				const auto paintMenu = [this, mod, pin]()
+					if (kind)
 					{
-						auto menu = std::make_unique<gmpi::ui::builder::PopupMenuView>();
-						auto* view = menu.get();
-
-						auto text = std::make_unique<gmpi_forms::State<std::string>>(WStringToUtf8(pin->getName()) + " \xE2\x96\xBE"); // a small down-pointing triangle
-						auto items = std::make_unique<gmpi_forms::State<std::string>>(kPaintMenu);
-						menu->text2.setSource(text.get());
-						menu->menuItems.setSource(items.get());
-						menu->selfOwnedStates.push_back(std::move(text));
-						menu->selfOwnedStates.push_back(std::move(items));
-
-						menu->onItemSelected = [this, mod, pin, view](int32_t menuId)
+						gmpi::ui::ComboBox paint(paints, kind, {});
+						auto* view = paint.view;
+						view->validateAndSave = [this, mod, pin, view](int32_t menuId)
 							{
 								if (!moduleStillShown(mod))
 									return;
 
-								menuKeepAlive = view->popupMenu;
-								setPaint(pin, menuId); // LAST: the view is rebuilt, this menu with it
+								menuKeepAlive = view->combo;
+								setPaint(pin, menuId); // LAST: the view is rebuilt, this list with it
 							};
-						gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(menu));
-					};
+					}
+					else
+					{
+						gmpi::ui::Label other(WStringToUtf8(std::wstring(GetName(brush->getType()))));
+					}
 
-				// a brush that is only a colour is the row.
-				const auto isColor = [&](IPlug* p) { return hasRow(p) && p->getDatatype() == DT_STRUCT && p->getClassName() == "color"; };
-				if (1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), hasRow) && 1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), isColor))
-				{
-					pinRows(brush, false, paintMenu, remove);
-					continue;
+					rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "brush"); });
 				}
 
-				{
-					gmpi::ui::Grid row(
-						  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
-						, {}
-					);
-					paintMenu();
-					remove();
-				}
-				pinRows(brush, true, {}, {});
+				pinRows(brush, true);
 				continue;
 			}
 
@@ -1669,9 +1663,6 @@ void PropertiesBrowser::Body()
 				return { labelColumnWidth, fr(1.0f) };
 			}();
 
-			if (rowEnd)
-				pinColumns.push_back(rowHeight());
-
 			gmpi::ui::Grid grid(
 				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = std::move(pinColumns) }
 				, {}
@@ -1695,10 +1686,6 @@ void PropertiesBrowser::Body()
 							pin->setName(Utf8ToWstring(val));
 						}
 				);
-			}
-			else if (nameCell)
-			{
-				nameCell();
 			}
 			else
 			{
@@ -1884,9 +1871,6 @@ void PropertiesBrowser::Body()
 					}
 				}
 			}
-
-			if (rowEnd)
-				rowEnd();
 		}
 
 		if (follow)
@@ -1898,7 +1882,7 @@ void PropertiesBrowser::Body()
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
 
-		pinRows(mod, false, {}, {});
+		pinRows(mod, false);
 	}
 
 	// Style: the Style module wired to each Style pin, as a drawing program shows a shape's fill and stroke.
@@ -1934,7 +1918,7 @@ void PropertiesBrowser::Body()
 		if (style)
 		{
 			viewModel.linkedModules.push_back(style);
-			pinRows(style, true, {}, {});
+			pinRows(style, true);
 		}
 	}
 

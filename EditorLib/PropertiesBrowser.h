@@ -252,9 +252,9 @@ class PropertiesBrowser : public gmpi::ui::Form, public gmpi_forms::IObserver
 	// '-' on a Style heading, a Fill or Stroke row, or a gradient's stop.
 	void removeWired(class IPlug* pin, const char* objectClass);
 
-	// the paint-type menu of a Fill or Stroke row.
+	// the paint-type list of a Fill or Stroke row.
 	void setPaint(class IPlug* pin, int32_t menuId);
-	gmpi::shared_ptr<gmpi::api::IPopupMenu> menuKeepAlive; // the menu whose choice is being acted on: its view is rebuilt meanwhile
+	gmpi::shared_ptr<gmpi::api::IPopupMenu> menuKeepAlive; // the list whose choice is being acted on: its view is rebuilt meanwhile
 
 	// pushes the editor view to the current builder (gmpi::ui::builder::ThreadLocalCurrentBuilder).
 	// returns the (non-owning) view pointer so callers can branch on whether anything was created
