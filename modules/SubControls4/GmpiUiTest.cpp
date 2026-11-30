@@ -4603,7 +4603,7 @@ auto r70 = gmpi::Register<PathEditor>::withXml(R"XML(
 <?xml version="1.0" encoding="utf-8" ?>
 
 <PluginList>
-  <Plugin id="SE: PathEditor" name="Path Editor" category="Experimental/Cadmium" vendor="Jeff McClintock">
+  <Plugin id="SE: PathEditor" name="Vector Path" category="Experimental/Cadmium" vendor="Jeff McClintock">
     <GUI graphicsApi="GmpiGui">
       <Pin name="Path" datatype="string_utf8"/>
       <Pin name="Style" datatype="object:style"/>
