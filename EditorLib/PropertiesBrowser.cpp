@@ -198,20 +198,35 @@ namespace
 
 	const wchar_t* const kStyleModuleId = L"SE: Style";
 	const wchar_t* const kSolidBrushModuleId = L"SE: SolidBrush";
+	const wchar_t* const kLinearGradientModuleId = L"SE: LinearGradient";
+	const wchar_t* const kRadialGradientModuleId = L"SE: RadialGradient";
+	const wchar_t* const kGradientStopModuleId = L"SE: GradientStop";
+
+	// what a Fill or Stroke can be painted with, as the menu lists them (ids from 1).
+	const wchar_t* const kPaintModuleIds[] = { kSolidBrushModuleId, kLinearGradientModuleId, kRadialGradientModuleId };
+	const char* const kPaintMenu = "Solid=1,Linear Gradient,Radial Gradient";
 
 	// where a new module goes on the structure view: a Style left of its module, a brush left of its Style beside the pin it feeds.
 	constexpr int kStyleLeftBy = 132;
 	constexpr int kBrushLeftBy = 96;
 	constexpr int kBrushSpacing = 36;
+	constexpr int kStopLeftBy = 132;
+	constexpr int kStopSpacing = 48;
 
 	gmpi::drawing::PointL brushPosition(gmpi::drawing::PointL style, int pinIndex)
 	{
 		return { (std::max)(0, static_cast<int>(style.x) - kBrushLeftBy), static_cast<int>(style.y) + kBrushSpacing * pinIndex };
 	}
 
+	gmpi::drawing::PointL stopPosition(gmpi::drawing::PointL brush, int index)
+	{
+		return { (std::max)(0, static_cast<int>(brush.x) - kStopLeftBy), static_cast<int>(brush.y) + kStopSpacing * index };
+	}
+
+	// an input for objects or structs of this class: "style", "brush", "gradientstop".
 	bool takesObject(IPlug* pin, const char* objectClass)
 	{
-		return pin->GetDirection() == DR_IN && pin->getDatatype() == DT_OBJECT && pin->getClassName() == objectClass;
+		return pin->GetDirection() == DR_IN && (pin->getDatatype() == DT_OBJECT || pin->getDatatype() == DT_STRUCT) && pin->getClassName() == objectClass;
 	}
 
 	// The module wired to an input pin that takes objects of this class.
@@ -230,6 +245,99 @@ namespace
 		}
 
 		return nullptr;
+	}
+
+	CPlug4* plugNamed(CUG* mod, const wchar_t* name)
+	{
+		for (auto p : mod->Plugs)
+		{
+			if (p->getName() == name)
+				return p;
+		}
+		return nullptr;
+	}
+
+	bool isGradient(CUG* brush)
+	{
+		const auto type = brush->getType()->UniqueId();
+		return type == kLinearGradientModuleId || type == kRadialGradientModuleId;
+	}
+
+	// the pin a gradient's next stop is wired to.
+	CPlug4* spareStopPin(CUG* brush)
+	{
+		for (auto p : brush->Plugs)
+		{
+			if (takesObject(p, "gradientstop") && p->isUnusedSpare())
+				return p;
+		}
+		return nullptr;
+	}
+
+	// a gradient's stops in order: each pin, and the module wired to it.
+	std::vector<std::pair<CPlug4*, CUG*>> wiredStops(CUG* brush)
+	{
+		std::vector<std::pair<CPlug4*, CUG*>> stops;
+		for (auto p : brush->Plugs)
+		{
+			if (auto stop = wiredSource(p, "gradientstop"))
+				stops.push_back({ p, stop });
+		}
+		return stops;
+	}
+
+	// the wires leaving a module's outputs, but for those to 'consumer'.
+	size_t usedBesides(CUG* module, CUG* consumer)
+	{
+		size_t uses = 0;
+		for (auto out : module->Plugs)
+		{
+			if (out->GetDirection() != DR_OUT)
+				continue;
+
+			for (auto line : out->Connectors())
+			{
+				auto other = line->FromPlug == out ? line->ToPlug : line->FromPlug;
+				uses += (other && other->UG() == consumer) ? 0 : 1;
+			}
+		}
+		return uses;
+	}
+
+	// what only this module uses, and what only those use: a Style's brushes, a gradient's stops.
+	void collectOwned(CUG* module, std::vector<CUG*>& owned)
+	{
+		for (auto in : module->Plugs)
+		{
+			for (auto objectClass : { "brush", "gradientstop" })
+			{
+				auto source = wiredSource(in, objectClass);
+				if (source && 0 == usedBesides(source, module) && std::find(owned.begin(), owned.end(), source) == owned.end())
+				{
+					owned.push_back(source);
+					collectOwned(source, owned);
+				}
+			}
+		}
+	}
+
+	void deleteWithOwned(CUG* module)
+	{
+		std::vector<CUG*> owned;
+		collectOwned(module, owned);
+
+		module->OnDelete();
+		for (auto m : owned)
+			m->OnDelete();
+	}
+
+	void deleteWireOf(IPlug* pin)
+	{
+		for (auto line : pin->Connectors())
+		{
+			line->OnDelete();
+			break;
+		}
 	}
 
 	int pinIndexOf(CUG* mod, IPlug* pin)
@@ -327,35 +435,50 @@ namespace
 		document->Application()->CommandManager()->DoCheckpoint(L"Add Style", undo, redo);
 	}
 
-	// Adds a Solid Brush left of a Style, wired to its 'pin'. 'shown' is the module the user is working on.
-	void addBrushModule(CUG* style, IPlug* pin, CDocOb* shown)
+	// Adds a module wired to 'pin' of 'target'. 'shown' is the module the user is working on. One undo step.
+	void addSourceModule(CUG* target, IPlug* pin, const wchar_t* typeId, gmpi::drawing::PointL at, CDocOb* shown, const wchar_t* description)
 	{
-		auto document = style->Document();
-		const auto pinIndex = pinIndexOf(style, pin);
+		auto document = target->Document();
+		const auto pinIndex = pinIndexOf(target, pin);
 		if (!document || pinIndex < 0)
 			return;
 
-		const auto r = style->getViewObRect(CF_STRUCTURE_VIEW);
-		const auto at = brushPosition({ r.left, r.top }, pinIndex);
+		const auto targetHandle = target->Handle();
+		const auto shownHandle = shown ? shown->Handle() : targetHandle;
+		const auto added = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto line = document->uniqueIdDatabase.GenerateUniqueHandleValue();
 
-		const auto styleHandle = style->Handle();
-		const auto shownHandle = shown ? shown->Handle() : styleHandle;
-		const auto brush = document->uniqueIdDatabase.GenerateUniqueHandleValue();
-		const auto brushLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
-
-		auto redo = [styleHandle, shownHandle, pinIndex, brush, brushLine, at](CSynthEditDocBase* document)
+		auto redo = [targetHandle, shownHandle, pinIndex, typeId, added, line, at](CSynthEditDocBase* document)
 			{
-				if (addWiredModule(document, styleHandle, pinIndex, kSolidBrushModuleId, brush, brushLine, at))
+				if (addWiredModule(document, targetHandle, pinIndex, typeId, added, line, at))
 					keepSelected(document, shownHandle);
 			};
 
-		auto undo = [brush](CSynthEditDocBase* document)
+		auto undo = [added](CSynthEditDocBase* document)
 			{
-				deleteModule(document, brush);
+				deleteModule(document, added);
 			};
 
 		redo(document);
-		document->Application()->CommandManager()->DoCheckpoint(L"Add Brush", undo, redo);
+		document->Application()->CommandManager()->DoCheckpoint(description, undo, redo);
+	}
+
+	// a Solid Brush left of a Style, for its Fill or Stroke 'pin'.
+	void addBrushModule(CUG* style, IPlug* pin, CDocOb* shown)
+	{
+		const auto r = style->getViewObRect(CF_STRUCTURE_VIEW);
+		addSourceModule(style, pin, kSolidBrushModuleId, brushPosition({ r.left, r.top }, pinIndexOf(style, pin)), shown, L"Add Brush");
+	}
+
+	// one more stop for a gradient, left of it.
+	void addStopModule(CUG* brush, CDocOb* shown)
+	{
+		auto pin = spareStopPin(brush);
+		if (!pin)
+			return;
+
+		const auto r = brush->getViewObRect(CF_STRUCTURE_VIEW);
+		addSourceModule(brush, pin, kGradientStopModuleId, stopPosition({ r.left, r.top }, static_cast<int>(wiredStops(brush).size())), shown, L"Add Stop");
 	}
 }
 
@@ -984,8 +1107,8 @@ gmpi::ui::builder::View* PropertiesBrowser::createParameterFieldEditorView(
 	return {};
 }
 
-// Removes what is wired to a Style pin, or to a Style's Fill or Stroke pin: the module, or only the wire when something
-// else uses it. With a Style go the brushes only it uses. Undone as any delete is, from the document's checkpoint.
+// Removes what is wired to a Style pin, a Style's Fill or Stroke pin, or a gradient's Stop pin: the module, or only the wire
+// when something else uses it. With it goes what only it used. Undone as any delete is, from the document's checkpoint.
 void PropertiesBrowser::removeWired(IPlug* pin, const char* objectClass)
 {
 	auto shown = viewModel.currentModule;
@@ -994,55 +1117,144 @@ void PropertiesBrowser::removeWired(IPlug* pin, const char* objectClass)
 	if (!shown || !document)
 		return;
 
-	// the wires leaving a module's outputs, but for those to 'consumer'.
-	const auto usedBesides = [](CUG* module, CUG* consumer)
-	{
-		size_t uses = 0;
-		for (auto out : module->Plugs)
-		{
-			if (out->GetDirection() != DR_OUT)
-				continue;
-
-			for (auto line : out->Connectors())
-			{
-				auto other = line->FromPlug == out ? line->ToPlug : line->FromPlug;
-				uses += (other && other->UG() == consumer) ? 0 : 1;
-			}
-		}
-		return uses;
-	};
-
 	const auto scroll = currentScrollOffset();
 	const auto description = L"Remove " + pin->getName();
 	{
 		SuspendDSP suspend(document->Application());
 
 		if (usedBesides(source, nullptr) > 1)
-		{
-			for (auto line : pin->Connectors())
-			{
-				line->OnDelete();
-				break;
-			}
-		}
+			deleteWireOf(pin);
 		else
-		{
-			std::vector<CUG*> brushes;
-			for (auto in : source->Plugs)
-			{
-				auto brush = wiredSource(in, "brush");
-				if (brush && 0 == usedBesides(brush, source) && std::find(brushes.begin(), brushes.end(), brush) == brushes.end())
-					brushes.push_back(brush);
-			}
-
-			source->OnDelete();
-			for (auto brush : brushes)
-				brush->OnDelete();
-		}
+			deleteWithOwned(source);
 	}
 	document->Application()->CommandManager()->DoCheckpoint(description);
 
 	// a delete empties the browser: show the module again, where it was.
+	shown->OnProperty();
+	if (auto* state = dynamic_cast<gmpi_forms::State<float>*>(env.findState("ScrollPortal.scroll")))
+		state->set(scroll);
+}
+
+// Swaps the brush wired to a Style's Fill or Stroke pin for one of another kind, put where the old one was.
+// Colours carry over: a solid's starts a gradient, a gradient's first stop becomes the solid, and one gradient's stops
+// move to another. Undone from the document's checkpoint.
+void PropertiesBrowser::setPaint(IPlug* pin, int32_t menuId)
+{
+	auto shown = viewModel.currentModule;
+	auto old = wiredSource(pin, "brush");
+	if (!shown || !old || menuId < 1 || menuId > static_cast<int32_t>(std::size(kPaintModuleIds)))
+		return;
+
+	const std::wstring type = kPaintModuleIds[menuId - 1];
+	if (old->getType()->UniqueId() == type || !ModuleFactory()->GetById(type))
+		return;
+
+	auto style = pin->UG();
+	auto document = style->Document();
+	const bool toGradient = type != kSolidBrushModuleId;
+	const bool shared = usedBesides(old, nullptr) > 1;
+
+	struct StopValue { std::wstring color, position; };
+	std::vector<StopValue> values; // colours to copy
+	std::vector<CUG*> kept;        // one gradient to another: its stop modules, as they are
+
+	if (isGradient(old))
+	{
+		for (auto& stop : wiredStops(old))
+		{
+			auto color = plugNamed(stop.second, L"Color");
+			auto position = plugNamed(stop.second, L"Position");
+
+			if (toGradient && !shared)
+				kept.push_back(stop.second);
+			else if (color)
+				values.push_back({ color->GetDefault(), position ? position->GetDefault() : L"-1" });
+		}
+	}
+	else if (auto color = plugNamed(old, L"Color"))
+	{
+		values.push_back({ color->GetDefault(), L"0" });
+	}
+
+	// a gradient needs two stops: a lone colour fades out.
+	if (toGradient && kept.empty() && values.size() < 2)
+	{
+		if (values.empty())
+			values.push_back({ L"FFFFFFFF", L"0" });
+
+		const auto from = values.front().color;
+		values.push_back({ L"00" + (from.size() >= 6 ? from.substr(from.size() - 6) : std::wstring(L"FFFFFF")), L"100" });
+	}
+
+	const auto scroll = currentScrollOffset();
+	const auto description = L"Change " + pin->getName();
+	const auto shownHandle = shown->Handle();
+	const auto styleHandle = style->Handle();
+	const auto pinIndex = pinIndexOf(style, pin);
+	auto& ids = document->uniqueIdDatabase;
+
+	auto r = old->getViewObRect(CF_STRUCTURE_VIEW);
+	gmpi::drawing::PointL at{ r.left, shared ? r.top + kBrushSpacing : r.top }; // beside a brush that stays
+	{
+		SuspendDSP suspend(document->Application());
+
+		if (shared)
+			deleteWireOf(pin);
+		else if (isGradient(old) && toGradient)
+			old->OnDelete(); // its stops stay, for the new gradient
+		else
+			deleteWithOwned(old);
+
+		const auto brushHandle = ids.GenerateUniqueHandleValue();
+		if (auto brush = addWiredModule(document, styleHandle, pinIndex, type.c_str(), brushHandle, ids.GenerateUniqueHandleValue(), at))
+		{
+			if (!toGradient)
+			{
+				if (auto color = plugNamed(brush, L"Color"); color && !values.empty())
+					color->SetDefault(values.front().color);
+			}
+
+			for (auto stop : kept)
+			{
+				auto to = spareStopPin(brush);
+				for (auto from : stop->Plugs)
+				{
+					std::wstring error;
+					if (to && from->GetDirection() == DR_OUT && canConnectplugs(from, to, error))
+					{
+						ConnectPlugs(from, to, ids.GenerateUniqueHandleValue());
+						break;
+					}
+				}
+			}
+
+			int index = 0;
+			for (auto& value : values)
+			{
+				if (!toGradient)
+					break;
+
+				auto spare = spareStopPin(brush);
+				if (!spare)
+					break;
+
+				const auto stopHandle = ids.GenerateUniqueHandleValue();
+				auto stop = addWiredModule(document, brushHandle, pinIndexOf(brush, spare), kGradientStopModuleId, stopHandle, ids.GenerateUniqueHandleValue(), stopPosition(at, index++));
+				if (!stop)
+					break;
+
+				if (auto color = plugNamed(stop, L"Color"))
+					color->SetDefault(value.color);
+				if (auto position = plugNamed(stop, L"Position"))
+					position->SetDefault(value.position);
+			}
+		}
+
+		keepSelected(document, shownHandle);
+	}
+	document->Application()->CommandManager()->DoCheckpoint(description);
+
+	// the deletes emptied the browser: show the module again, where it was.
 	shown->OnProperty();
 	if (auto* state = dynamic_cast<gmpi_forms::State<float>*>(env.findState("ScrollPortal.scroll")))
 		state->set(scroll);
@@ -1209,6 +1421,7 @@ void PropertiesBrowser::Body()
 
 	const bool canAddStyle = ModuleFactory()->GetById(kStyleModuleId) != nullptr;
 	const bool canAddBrush = ModuleFactory()->GetById(kSolidBrushModuleId) != nullptr;
+	const bool canAddStop = ModuleFactory()->GetById(kGradientStopModuleId) != nullptr;
 
 	// a small button that ends a row. Its action comes LAST in the click: the view is rebuilt, the button with it.
 	const auto rowButton = [](const char* caption, std::function<void()> onClick)
@@ -1218,30 +1431,191 @@ void PropertiesBrowser::Body()
 		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(button));
 	};
 
-	// A row for each pin of a module. 'rowName' replaces the pin's name. 'rowEnd' adds a last cell to each row.
-	// 'brushes': a brush pin shows the pins of the brush wired to it and a '-' that removes it, or a '+' that adds one.
-	std::function<void(CUG*, const std::string&, bool, const std::function<void()>&)> pinRows;
-	pinRows = [&](CUG* mod, const std::string& rowName, bool brushes, const std::function<void()>& rowEnd)
+	// the editor for a float pin's default.
+	const auto floatEditor = [this](CUG* mod, CPlug4* pin, bool readonly)
+	{
+		// one-way (model -> UI) binding; the edit is validated and saved via the back-channel.
+		auto converter = std::make_unique<StateTypeConverter<std::wstring, std::string> >();
+		{
+			converter->from.setSource(&pin->m_default);
+			converter->convertForward = [pin](std::wstring val) -> std::string
+				{
+					return NiceDoubleToString(atof(WStringToUtf8(val).c_str()));
+				};
+
+			converter->init();
+		}
+
+		gmpi::ui::TextEdit textbox(
+			converter->to
+
+		// we don't want any two-way bindings. we want a monodirectional round-trip.
+		// this lambda validates the entered value, and only then updates the model, avoiding notification and callback churn.
+		// otherwise entering say "A" in a float value text-entry that is already 0.0 leaves "A" showing since "A' translates to 0.0 and that "not a change"
+		, [this, mod, pin](const std::string& val) -> void
+			{
+				if (!moduleStillShown(mod)) return;   // E61
+				const auto stored = atof(WStringToUtf8(pin->GetDefault()).c_str());
+				const auto newVal = atof(val.c_str());
+
+				if (!isUnchangedEdit(stored, newVal))
+					pin->SetDefault(Utf8ToWstring(fullPrecisionString(newVal))); // full precision, the display rounds.
+			}
+		);
+
+		textbox.view->selfOwnedStates.push_back(std::move(converter));
+		textbox.view->readOnly = readonly;
+	};
+
+	// the editor for a colour pin's default, and its swatch: two cells.
+	const auto colorEditor = [this](CUG* mod, CPlug4* pin, bool readonly)
+	{
+		// struct:color pin — edited as a hex string, with a live swatch preview.
+		// one-way (model -> UI): show the stored hex; the edit is validated (must be
+		// 6/8-digit hex) and saved via the back-channel.
+		auto converter = std::make_unique<StateTypeConverter<std::wstring, std::string> >();
+		converter->from.setSource(&pin->m_default);
+		converter->convertForward = [](std::wstring val) -> std::string
+			{
+				return WStringToUtf8(val);
+			};
+		converter->init();
+
+		gmpi::ui::TextEdit textbox(
+			converter->to
+			, [this, mod, pin](const std::string& val) -> void
+				{
+					if (!moduleStillShown(mod)) return;   // E61
+					const auto hex = normalizeHexColor(val);
+					if (hex.empty())
+						return; // not valid hex — leave the stored value unchanged
+
+					const auto newValue = Utf8ToWstring(hex);
+					if (newValue != pin->GetDefault())
+						pin->SetDefault(newValue);
+				}
+		);
+		textbox.view->selfOwnedStates.push_back(std::move(converter));
+		textbox.view->rightAlign = false;
+		textbox.view->multiLine = false;
+		textbox.view->readOnly = readonly;
+
+		// Square swatch preview (third column). Observes the pin value directly, so it
+		// repaints live as the hex is edited. Clicking it opens a colour picker.
+		auto swatch = std::make_unique<ColorSwatchView>(pin->m_default);
+		swatch->onPick = [pin](const std::string& hex)
+		{
+			pin->SetDefault(Utf8ToWstring(hex));
+		};
+		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(swatch));
+	};
+
+	// A gradient's stops: each a row of position, colour and '-', under a heading with a '+' for one more.
+	const auto stopRows = [&](CUG* brush)
+	{
+		const auto stops = wiredStops(brush);
+		auto spare = canAddStop ? spareStopPin(brush) : nullptr;
+		if (stops.empty() && !spare)
+			return;
+
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+				, {}
+			);
+			gmpi::ui::Label name("Stops");
+			if (spare)
+				rowButton("+", [this, brush]() { if (moduleStillShown(brush)) addStopModule(brush, viewModel.currentModule); });
+		}
+
+		for (auto& entry : stops)
+		{
+			auto stopPin = entry.first;
+			auto stop = entry.second;
+			viewModel.linkedModules.push_back(stop);
+
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f), rowHeight(), rowHeight() } }
+				, {}
+			);
+
+			// a cell for each, even one a wire drives, to keep the columns.
+			auto position = plugNamed(stop, L"Position");
+			if (position && position->getDatatype() == DT_FLOAT && !position->HasActiveConnections())
+			{
+				floatEditor(stop, position, false);
+			}
+			else
+			{
+				gmpi::ui::Label filler("");
+			}
+
+			auto color = plugNamed(stop, L"Color");
+			if (color && color->getDatatype() == DT_STRUCT && color->getClassName() == "color" && !color->HasActiveConnections())
+			{
+				colorEditor(stop, color, false);
+			}
+			else
+			{
+				gmpi::ui::Label filler("");
+				gmpi::ui::Label filler2("");
+			}
+
+			rowButton("-", [this, brush, stopPin]() { if (moduleStillShown(brush)) removeWired(stopPin, "gradientstop"); });
+		}
+	};
+
+	// A row for each pin of a module. 'nameCell' draws the row's name in place of the pin's. 'rowEnd' adds a last cell to each row.
+	// 'follow': a brush pin shows the brush wired to it, as a menu of the paints it can be, its pins and a '-' that removes
+	// it, or a '+' that adds one; and a gradient lists its stops.
+	std::function<void(CUG*, bool, const std::function<void()>&, const std::function<void()>&)> pinRows;
+	pinRows = [&](CUG* mod, bool follow, const std::function<void()>& nameCell, const std::function<void()>& rowEnd)
 	{
 		for (auto pin : mod->Plugs)
 		{
+			if (follow && takesObject(pin, "gradientstop"))
+				continue; // listed after the pins
+
 			if (!hasRow(pin))
 				continue;
 
-			if (auto brush = brushes ? wiredSource(pin, "brush") : nullptr)
+			if (auto brush = follow ? wiredSource(pin, "brush") : nullptr)
 			{
 				viewModel.linkedModules.push_back(brush);
-				const auto pinName = WStringToUtf8(pin->getName());
 				const auto remove = [&rowButton, this, mod, pin]()
 					{
 						rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "brush"); });
+					};
+
+				// the name is a menu: solid, or a gradient.
+				const auto paintMenu = [this, mod, pin]()
+					{
+						auto menu = std::make_unique<gmpi::ui::builder::PopupMenuView>();
+						auto* view = menu.get();
+
+						auto text = std::make_unique<gmpi_forms::State<std::string>>(WStringToUtf8(pin->getName()) + " \xE2\x96\xBE"); // a small down-pointing triangle
+						auto items = std::make_unique<gmpi_forms::State<std::string>>(kPaintMenu);
+						menu->text2.setSource(text.get());
+						menu->menuItems.setSource(items.get());
+						menu->selfOwnedStates.push_back(std::move(text));
+						menu->selfOwnedStates.push_back(std::move(items));
+
+						menu->onItemSelected = [this, mod, pin, view](int32_t menuId)
+							{
+								if (!moduleStillShown(mod))
+									return;
+
+								menuKeepAlive = view->popupMenu;
+								setPaint(pin, menuId); // LAST: the view is rebuilt, this menu with it
+							};
+						gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(menu));
 					};
 
 				// a brush that is only a colour is the row.
 				const auto isColor = [&](IPlug* p) { return hasRow(p) && p->getDatatype() == DT_STRUCT && p->getClassName() == "color"; };
 				if (1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), hasRow) && 1 == std::count_if(brush->Plugs.begin(), brush->Plugs.end(), isColor))
 				{
-					pinRows(brush, pinName, false, remove);
+					pinRows(brush, false, paintMenu, remove);
 					continue;
 				}
 
@@ -1250,14 +1624,14 @@ void PropertiesBrowser::Body()
 						  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
 						, {}
 					);
-					gmpi::ui::Label name(pinName);
+					paintMenu();
 					remove();
 				}
-				pinRows(brush, {}, false, {});
+				pinRows(brush, true, {}, {});
 				continue;
 			}
 
-			if (brushes && canAddBrush && takesObject(pin, "brush") && !pin->HasActiveConnections())
+			if (follow && canAddBrush && takesObject(pin, "brush") && !pin->HasActiveConnections())
 			{
 				gmpi::ui::Grid row(
 					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
@@ -1322,9 +1696,13 @@ void PropertiesBrowser::Body()
 						}
 				);
 			}
+			else if (nameCell)
+			{
+				nameCell();
+			}
 			else
 			{
-				gmpi::ui::Label label(rowName.empty() ? WStringToUtf8(pin->getName()) : rowName);
+				gmpi::ui::Label label(WStringToUtf8(pin->getName()));
 			}
 
 			// value cell — only for pins that set their own value: an unconnected settable input,
@@ -1436,78 +1814,11 @@ void PropertiesBrowser::Body()
 				}
 				else if (pin->getDatatype() == DT_FLOAT || pin->getDatatype() == DT_DOUBLE || pin->getDatatype() == DT_FSAMPLE)
 				{
-					// one-way (model -> UI) binding; the edit is validated and saved via the back-channel.
-					auto converter = std::make_unique<StateTypeConverter<std::wstring, std::string> >();
-					{
-						converter->from.setSource(&pin->m_default);
-						converter->convertForward = [pin](std::wstring val) -> std::string
-							{
-								return NiceDoubleToString(atof(WStringToUtf8(val).c_str()));
-							};
-
-						converter->init();
-					}
-
-					gmpi::ui::TextEdit textbox(
-						converter->to
-
-					// we don't want any two-way bindings. we want a monodirectional round-trip.
-					// this lambda validates the entered value, and only then updates the model, avoiding notification and callback churn.
-					// otherwise entering say "A" in a float value text-entry that is already 0.0 leaves "A" showing since "A' translates to 0.0 and that "not a change"
-					, [this, mod, pin](const std::string& val) -> void
-						{
-							if (!moduleStillShown(mod)) return;   // E61
-							const auto stored = atof(WStringToUtf8(pin->GetDefault()).c_str());
-							const auto newVal = atof(val.c_str());
-
-							if (!isUnchangedEdit(stored, newVal))
-								pin->SetDefault(Utf8ToWstring(fullPrecisionString(newVal))); // full precision, the display rounds.
-						}
-					);
-
-					textbox.view->selfOwnedStates.push_back(std::move(converter));
-					textbox.view->readOnly = readonly;
+					floatEditor(mod, pin, readonly);
 				}
 				else if (isColor)
 				{
-					// struct:color pin — edited as a hex string, with a live swatch preview.
-					// one-way (model -> UI): show the stored hex; the edit is validated (must be
-					// 6/8-digit hex) and saved via the back-channel.
-					auto converter = std::make_unique<StateTypeConverter<std::wstring, std::string> >();
-					converter->from.setSource(&pin->m_default);
-					converter->convertForward = [](std::wstring val) -> std::string
-						{
-							return WStringToUtf8(val);
-						};
-					converter->init();
-
-					gmpi::ui::TextEdit textbox(
-						converter->to
-						, [this, mod, pin](const std::string& val) -> void
-							{
-								if (!moduleStillShown(mod)) return;   // E61
-								const auto hex = normalizeHexColor(val);
-								if (hex.empty())
-									return; // not valid hex — leave the stored value unchanged
-
-								const auto newValue = Utf8ToWstring(hex);
-								if (newValue != pin->GetDefault())
-									pin->SetDefault(newValue);
-							}
-					);
-					textbox.view->selfOwnedStates.push_back(std::move(converter));
-					textbox.view->rightAlign = false;
-					textbox.view->multiLine = false;
-					textbox.view->readOnly = readonly;
-
-					// Square swatch preview (third column). Observes the pin value directly, so it
-					// repaints live as the hex is edited. Clicking it opens a colour picker.
-					auto swatch = std::make_unique<ColorSwatchView>(pin->m_default);
-					swatch->onPick = [pin](const std::string& hex)
-					{
-						pin->SetDefault(Utf8ToWstring(hex));
-					};
-					gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(swatch));
+					colorEditor(mod, pin, readonly);
 				}
 				else if(pin->getDatatype() != DT_STRUCT) // DT_TEXT and friends
 				{
@@ -1577,6 +1888,9 @@ void PropertiesBrowser::Body()
 			if (rowEnd)
 				rowEnd();
 		}
+
+		if (follow)
+			stopRows(mod);
 	};
 
 	if (std::any_of(mod->Plugs.begin(), mod->Plugs.end(), hasRow))
@@ -1584,7 +1898,7 @@ void PropertiesBrowser::Body()
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
 
-		pinRows(mod, {}, false, {});
+		pinRows(mod, false, {}, {});
 	}
 
 	// Style: the Style module wired to each Style pin, as a drawing program shows a shape's fill and stroke.
@@ -1620,7 +1934,7 @@ void PropertiesBrowser::Body()
 		if (style)
 		{
 			viewModel.linkedModules.push_back(style);
-			pinRows(style, {}, true, {});
+			pinRows(style, true, {}, {});
 		}
 	}
 
