@@ -4757,6 +4757,362 @@ auto r70 = gmpi::Register<PathEditor>::withXml(R"XML(
 )XML");
 }
 
+// Draws Text on one line, centred and sized to our height, as its Style paints it: Text Render's look.
+// Where the host lets us design (synthedit::IDesigner: the editor, panel unlocked) a double-click starts typing into the
+// text itself, in its own font, and each change is stored as the Text pin's default. Enter, Tab, a click elsewhere or
+// deselecting the module ends it; Esc puts the text back. Until then the text is one object: the host selects and drags us.
+class VectorText final : public PluginEditor, public gmpi::api::IDrawingLayer, public synthedit::IDesignerClient, public NumberEditClient
+{
+    In<std::string>  pinText;
+    ObjectIn<IStyle> pinStyle;
+
+    gmpi::shared_ptr<synthedit::IDesigner> designer; // null = display only
+
+    NumberEdit editor;
+    std::string text;     // what is shown: the pin's, or what has been typed
+    std::string before;   // the text when the editing began, for Esc
+    bool editing{};
+    bool edited{};        // stored since the editing began
+    bool openOnRelease{}; // a double-click starts the editing as the button comes up: a key listener opened mid-press loses the focus to the release
+
+    Rect textBox{};       // where the text is drawn, and what it was measured from
+    std::string boxText;
+    Rect boxBounds{};
+
+    GlowImage glow;
+    bool glowDirty = true;
+    std::string glowText;
+    Rect glowBounds{};
+
+    Rect textArea() const
+    {
+        return { bounds.left + 2.0f, bounds.top + 2.0f, bounds.right - 2.0f, bounds.bottom - 2.0f };
+    }
+
+    // top-left, on one line: the text is centred by where it is drawn, as the editor centres it.
+    TextFormat makeFormat(Factory factory) const
+    {
+        auto format = factory.createTextFormat((std::max)(1.0f, getHeight(textArea())));
+        format.setWordWrapping(gmpi::drawing::WordWrapping::NoWrap);
+        return format;
+    }
+
+    std::string shown() const
+    {
+        return editing ? editor.unsavedText() : text;
+    }
+
+    void updateTextBox(TextFormat& format)
+    {
+        const auto current = shown();
+        if (current == boxText && bounds == boxBounds && !empty(textBox))
+            return;
+
+        const auto area = textArea();
+        const auto size = format.getTextExtentU(current);
+        const float left = 0.5f * (area.left + area.right - size.width);
+        const float top = 0.5f * (area.top + area.bottom - size.height);
+
+        textBox = { left, top, left + size.width, top + size.height };
+        boxText = current;
+        boxBounds = bounds;
+    }
+
+    void redraw()
+    {
+        if (drawingHost)
+            drawingHost->invalidateRect(&bounds);
+    }
+
+    // Hand the text to the document. notify: the editing is over (one undo step).
+    bool store(const std::string& value, bool notify)
+    {
+        return designer && ReturnCode::Ok == designer->setPinDefault(pinText.id, static_cast<int32_t>(value.size()), reinterpret_cast<const uint8_t*>(value.data()), notify);
+    }
+
+    void startEditing()
+    {
+        if (editing || !designer || !dialogHost)
+            return;
+
+        before = text;
+        edited = false;
+        editor.setText(text);
+        editing = true;
+        editor.show(dialogHost, &bounds);
+        redraw();
+    }
+
+public:
+    VectorText() : editor(*this)
+    {
+        editor.anyText = true;
+        editor.selectionColor = colorFromHex(0x2F7FEDu); // as a text box selects
+        editor.selectedTextColor = Colors::White;
+
+        pinText.onUpdate = [this](PinBase*)
+            {
+                if (editing)
+                    return; // ours to say, until the editing ends
+
+                text = pinText.value;
+                redraw();
+            };
+        pinStyle.onUpdate = [this](PinBase*) { glowDirty = true; redraw(); };
+    }
+
+    ReturnCode setHost(gmpi::api::IUnknown* phost) override
+    {
+        designer = nullptr;
+        if (phost)
+            phost->queryInterface(&synthedit::IDesigner::guid, designer.put_void());
+
+        return PluginEditor::setHost(phost);
+    }
+
+    ReturnCode arrange(const gmpi::drawing::Rect* finalRect) override
+    {
+        if (getHeight(*finalRect) != getHeight(bounds))
+            editor.clearLayout(); // the font is sized to our height
+
+        glowDirty = true;
+        return PluginEditor::arrange(finalRect);
+    }
+
+    // NumberEditClient: what is typed goes to the document as it is typed.
+    void repaintText() override
+    {
+        if (editing)
+        {
+            if (auto typed = editor.unsavedText(); typed != text && store(typed, false))
+            {
+                text = std::move(typed);
+                edited = true;
+            }
+        }
+        redraw();
+    }
+
+    void setEditValue(std::string) override
+    {
+    }
+
+    void endEditValue() override
+    {
+        if (!editing)
+            return;
+
+        editing = false;
+
+        if (editor.escaped)
+            text = before;
+
+        if (edited)
+        {
+            edited = false;
+            store(text, true);
+        }
+        redraw();
+    }
+
+    // IDesignerClient: deselecting us ends the editing.
+    gmpi::ReturnCode onSelected(bool isSelected) override
+    {
+        if (!isSelected)
+        {
+            openOnRelease = false;
+            if (editing)
+                editor.hide();
+        }
+        return ReturnCode::Ok;
+    }
+
+    // Editing, anywhere in our area. Otherwise only the text itself, or all of our area while there is none to click on.
+    ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override
+    {
+        if (!designer)
+            return ReturnCode::Fail;
+
+        if (editing || text.empty())
+            return ReturnCode::Ok;
+
+        if (drawingHost)
+        {
+            gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+            drawingHost->getDrawingFactory(unknown.put());
+            Factory factory;
+            if (unknown && ReturnCode::Ok == unknown->queryInterface(&drawing::api::IFactory::guid, AccessPtr::put_void(factory)))
+            {
+                auto format = makeFormat(factory);
+                updateTextBox(format);
+            }
+        }
+
+        return pointInRect(point, inflateRect(textBox, 2.0f)) ? ReturnCode::Ok : ReturnCode::Fail;
+    }
+
+    // Layer 0 = the text. Layer 4 = editor guide, drawn only where the panel can be edited: our area, while editing or empty.
+    ReturnCode renderLayer(gmpi::drawing::api::IDeviceContext* drawingContext, int32_t layer) override
+    {
+        if (layer != 0 && layer != 4)
+            return ReturnCode::NoSupport;
+
+        Graphics g(drawingContext);
+        ClipDrawingToBounds _(g, bounds);
+
+        if (layer == 4)
+        {
+            if (editing || text.empty())
+            {
+                StrokeStyleProperties dotted{};
+                dotted.lineCap = CapStyle::Round; // Flat caps don't draw dots on Windows.
+                dotted.dashStyle = DashStyle::Dot;
+
+                auto guide = g.createSolidColorBrush(Colors::Orange);
+                g.drawRectangle({ bounds.left + 0.5f, bounds.top + 0.5f, bounds.right - 0.5f, bounds.bottom - 0.5f }, guide, 1.0f, g.getFactory().createStrokeStyle(dotted));
+            }
+            return ReturnCode::Ok;
+        }
+
+        auto format = makeFormat(g.getFactory());
+        updateTextBox(format);
+
+        const auto current = shown();
+        auto* style = pinStyle.value.get();
+        const auto textColor = colorOf(textPaint(style));
+        const Rect drawRect{ textBox.left, textBox.top, textBox.right + 4.0f, textBox.bottom + 4.0f }; // room for the last glyph
+
+        if (glowDirty || current != glowText || bounds != glowBounds)
+        {
+            glow = {};
+            float radius{};
+            if (style && ReturnCode::Ok == style->getGlowRadius(&radius) && radius > 0.0f && textColor.a > 0.0f && !current.empty())
+            {
+                glow = makeGlowImage(g.getFactory(), textBox, radius, glowTint(style, textColor), drawingHost ? drawingHost->getRasterizationScale() : 1.0f,
+                    [&](Graphics& mask, const IHasBrush& brush) { mask.drawTextU(current, format, drawRect, brush); });
+            }
+            glowText = current;
+            glowBounds = bounds;
+            glowDirty = false;
+        }
+        glow.draw(g); // behind the text
+
+        if (editing)
+        {
+            // the editor draws the text, its selection and its cursor, centred as we centre it.
+            const auto area = textArea();
+            editor.render(g, format, Rect{ area.left - 10000.0f, area.top, area.right + 10000.0f, area.bottom }, textColor);
+        }
+        else if (PaintBrush brush(g, textPaint(style), textBox); brush)
+        {
+            g.drawTextU(current, format, drawRect, brush);
+        }
+
+        return ReturnCode::Ok;
+    }
+
+    gmpi::ReturnCode onPointerDown(gmpi::drawing::Point point, int32_t flags) override
+    {
+        if (!designer || 0 == (flags & static_cast<int32_t>(gmpi::api::PointerFlags::FirstButton)))
+            return ReturnCode::Unhandled; // a right-click goes on to the context menu
+
+        if (editing)
+        {
+            inputHost->setCapture();
+            editor.moveCursorToX(point.x); // a click in the text places the cursor
+            return ReturnCode::Handled;
+        }
+
+        if (0 == (flags & static_cast<int32_t>(gmpi::api::PointerFlags::Double)))
+            return ReturnCode::Unhandled; // the host selects us, and drags us about
+
+        openOnRelease = true;
+        inputHost->setCapture();
+        return ReturnCode::Handled;
+    }
+
+    gmpi::ReturnCode onPointerUp(gmpi::drawing::Point /*point*/, int32_t /*flags*/) override
+    {
+        bool captured{};
+        inputHost->getCapture(captured);
+        if (!captured)
+            return ReturnCode::Unhandled;
+
+        inputHost->releaseCapture();
+
+        if (openOnRelease)
+        {
+            openOnRelease = false;
+            startEditing();
+        }
+        return ReturnCode::Handled;
+    }
+
+    gmpi::ReturnCode populateContextMenu(gmpi::drawing::Point /*point*/, gmpi::api::IUnknown* contextMenuItemsSink) override
+    {
+        if (!designer || editing)
+            return ReturnCode::Unhandled;
+
+        gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+        unknown = contextMenuItemsSink;
+        auto sink = unknown.as<gmpi::api::IContextItemSink>();
+        if (!sink)
+            return ReturnCode::Fail;
+
+        ContextMenuHelper menu(sink.get());
+        menu.addSeparator();
+        menu.addItem("Edit Text", [this](int32_t) { startEditing(); });
+        return ReturnCode::Ok;
+    }
+
+    int32_t addRef() override
+    {
+        return PluginEditor::addRef();
+    }
+
+    int32_t release() override
+    {
+        return PluginEditor::release();
+    }
+
+    ReturnCode queryInterface(const gmpi::api::Guid* iid, void** returnInterface) override
+    {
+        *returnInterface = {};
+
+        if ((*iid) == gmpi::api::IDrawingLayer::guid)
+        {
+            *returnInterface = static_cast<gmpi::api::IDrawingLayer*>(this);
+            PluginEditor::addRef();
+            return ReturnCode::Ok;
+        }
+
+        if ((*iid) == synthedit::IDesignerClient::guid)
+        {
+            *returnInterface = static_cast<synthedit::IDesignerClient*>(this);
+            PluginEditor::addRef();
+            return ReturnCode::Ok;
+        }
+
+        return PluginEditor::queryInterface(iid, returnInterface);
+    }
+};
+
+namespace
+{
+auto r71 = gmpi::Register<VectorText>::withXml(R"XML(
+<?xml version="1.0" encoding="utf-8" ?>
+
+<PluginList>
+  <Plugin id="SE: VectorText" name="Vector Text" category="Experimental/Cadmium" vendor="Jeff McClintock">
+    <GUI graphicsApi="GmpiGui">
+      <Pin name="Text" datatype="string_utf8"/>
+      <Pin name="Style" datatype="object:style"/>
+    </GUI>
+  </Plugin>
+</PluginList>
+)XML");
+}
+
 // ============================================================================================
 // Instancing proof-of-concept: one template geometry drawn N times under a LIST of transforms.
 // Mirrors Houdini Copy-to-Points / Unreal ISM / TouchDesigner Geometry COMP: repetition lives

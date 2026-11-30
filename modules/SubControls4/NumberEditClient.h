@@ -33,6 +33,7 @@ public:
     void clearLayout()
     {
         glyphs.clear();
+        height = 0.0f;
     }
 
 #if 0
@@ -109,6 +110,10 @@ public:
 
             height = sizeCumulative.height;
         }
+
+        // no text yet: the height of a line, for the cursor.
+        if (height <= 0.0f)
+            height = textFormat.getTextExtentU("X").height;
     }
 
 	gmpi::drawing::Rect getGlyfBounds(int i) const
@@ -133,6 +138,11 @@ class NumberEdit : public gmpi::TimerClient, public gmpi::api::IKeyListenerCallb
     gmpi::shared_ptr<gmpi::api::IKeyListener> listener;
 
 public:
+    bool anyText = false; // takes every character typed, not only those of a number
+    bool escaped = false; // the edit ended with <ESC>. For endEditValue().
+    gmpi::drawing::Color selectionColor = gmpi::drawing::Colors::Green; // behind the selected text
+    gmpi::drawing::Color selectedTextColor = gmpi::drawing::Colors::Red;
+
     NumberEdit(NumberEditClient& pclient) : client(pclient)
     {
     }
@@ -158,6 +168,7 @@ public:
 
     void show(gmpi::api::IDialogHost* dialogHost, const gmpi::drawing::Rect* bounds)
     {
+        escaped = false;
         selectedFrom = 0;
         selectedTo = cursorPos = static_cast<int32_t>(numberEditGlyfs.text_utf32.length());
 
@@ -273,6 +284,7 @@ public:
 
 		case 0x1B: // <ESC>
 		{
+			escaped = true;
 			hide();
 			return;
 		}
@@ -382,6 +394,11 @@ public:
             {
                 switch (key)
                 {
+                default:
+                    if (!anyText || key < 0x20 || (key >= 0xE000 && key <= 0xF8FF)) // not controls, nor the private-use keys (arrows)
+                        break;
+                    [[fallthrough]];
+
                 case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': case '.': case '+': case '-':
                 {
                     if (selectedFrom != selectedTo)
@@ -536,10 +553,10 @@ public:
                 gmpi::drawing::ClipDrawingToBounds _(g, highlightRect);
 
                 // highlight background
-                g.clear(gmpi::drawing::Colors::Green);
+                g.clear(selectionColor);
 
                 // highlight foreground
-                brush.setColor(gmpi::drawing::Colors::Red);
+                brush.setColor(selectedTextColor);
 
                 g.drawTextU(numberEditGlyfs.text_utf8, textFormat, bounds, brush);
             }
