@@ -1068,6 +1068,23 @@ bool CContainer::reportIfUnserializable(CLine2* line)
 
 namespace
 {
+// "*P=\Controls\Knob2.syntheditprefab" -> the prefab's filename.
+std::wstring prefabIdToFilename(const std::wstring& prefabId)
+{
+	auto filename = prefabId.substr(3);
+
+	// a full path keeps its root: on macOS and Linux that is the leading slash.
+	std::error_code ec;
+	if( std::filesystem::is_regular_file(filename, ec) )
+		return filename;
+
+	// a lone leading slash means no sub-folder (either separator, ScanFolder writes the native one).
+	if( !filename.empty() && (filename.front() == L'\\' || filename.front() == L'/') )
+		filename.erase(0, 1);
+
+	return filename;
+}
+
 // Describes a connector the loader could not rebuild, from what the file said plus
 // what actually resolved, e.g.
 //    "Osc1" pin 3 to "MoogFilter" pin 7 (no such pin)
@@ -2922,13 +2939,7 @@ CDocOb* CContainer::OnNewUG(int p_view_type, const std::wstring& module_id, int3
 		// !!!!this is all crap. should be..
 		// ModuleFactory()->Create DisplayObj(p_unique_id)
 		// ...thats it. Prefabs should not be handled differently.
-		std::wstring FileName = Right( module_id,  module_id.size() - 3 );
-
-		// remove lone leading slash (if no sub dir specified) — accept either separator (ScanFolder writes the platform-native one).
-		if( !FileName.empty() && (FileName.front() == L'\\' || FileName.front() == L'/') )
-		{
-			FileName = Right( FileName,  FileName.size() - 1 );
-		}
+		std::wstring FileName = prefabIdToFilename(module_id);
 
 		std::wstring FileExtension = GetExtension(FileName);
 
@@ -3079,18 +3090,6 @@ std::wstring readPrefabFile(ApplicationBase* app, std::wstring filename, tinyxml
 	}
 
 	return {};
-}
-
-// "*P=\Controls\Knob2.syntheditprefab" -> the prefab's filename.
-std::wstring prefabIdToFilename(const std::wstring& prefabId)
-{
-	auto filename = prefabId.substr(3);
-
-	// a lone leading slash means no sub-folder.
-	if( !filename.empty() && (filename.front() == L'\\' || filename.front() == L'/') )
-		filename.erase(0, 1);
-
-	return filename;
 }
 
 int countTopLevelModules(tinyxml2::XMLDocument& doc)
