@@ -5103,7 +5103,7 @@ auto r71 = gmpi::Register<VectorText>::withXml(R"XML(
 <?xml version="1.0" encoding="utf-8" ?>
 
 <PluginList>
-  <Plugin id="SE: VectorText" name="Vector Text" category="Experimental/Cadmium" vendor="Jeff McClintock">
+  <Plugin id="SE: VectorText" name="Text" category="Experimental/Cadmium" vendor="Jeff McClintock">
     <GUI graphicsApi="GmpiGui">
       <Pin name="Text" datatype="string_utf8"/>
       <Pin name="Style" datatype="object:style"/>
