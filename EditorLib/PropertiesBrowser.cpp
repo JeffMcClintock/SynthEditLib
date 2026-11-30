@@ -1571,6 +1571,9 @@ void PropertiesBrowser::Body()
 	std::function<void(CUG*, bool)> pinRows;
 	pinRows = [&](CUG* mod, bool follow)
 	{
+		int rows = 0;
+		bool inGlow = false;
+
 		for (auto pin : mod->Plugs)
 		{
 			if (follow && takesObject(pin, "gradientstop"))
@@ -1578,6 +1581,17 @@ void PropertiesBrowser::Body()
 
 			if (!hasRow(pin))
 				continue;
+
+			// a line between a Style's groups: the fill, the stroke, the glow.
+			if (follow)
+			{
+				const bool glow = pin->getName().starts_with(L"Glow");
+				if (rows++ > 0 && (takesObject(pin, "brush") || (glow && !inGlow)))
+				{
+					gmpi::ui::Spacer line({ 0, 0, 0, 0.5f * headingHeight });
+				}
+				inGlow = glow;
+			}
 
 			if (auto brush = follow ? wiredSource(pin, "brush") : nullptr)
 			{
