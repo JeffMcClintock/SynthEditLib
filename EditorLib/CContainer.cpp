@@ -2925,7 +2925,9 @@ CDocOb* CContainer::OnNewUG(int p_view_type, const std::wstring& module_id, int3
 		std::wstring FileName = Right( module_id,  module_id.size() - 3 );
 
 		// remove lone leading slash (if no sub dir specified) — accept either separator (ScanFolder writes the platform-native one).
-		if( !FileName.empty() && (FileName.front() == L'\\' || FileName.front() == L'/') )
+		// a full path keeps its root: on macOS and Linux that is the leading slash.
+		std::error_code ec;
+		if( !FileName.empty() && (FileName.front() == L'\\' || FileName.front() == L'/') && !std::filesystem::is_regular_file(FileName, ec) )
 		{
 			FileName = Right( FileName,  FileName.size() - 1 );
 		}
