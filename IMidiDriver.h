@@ -71,4 +71,7 @@ public:
 
 	// Set the error message callback.
 	virtual void SetErrorCallback(std::function<void(const wchar_t*)> callback) = 0;
+
+	// True when Output() of the open device also takes MIDI 2.0 messages (UMP, big-endian), unconverted.
+	virtual bool OutputAcceptsMidi2() const { return false; }
 };

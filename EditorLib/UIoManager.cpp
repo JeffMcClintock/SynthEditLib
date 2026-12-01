@@ -428,7 +428,11 @@ void UIoManager::RegisterMidiOutput(ug_midi_out* ug)
 {
 	ug->midiOutCallback = [this](timestamp_t p_sample_clock, int msg_size, const unsigned char* midi_bytes) {
 		const int ms = SampleToMs(p_sample_clock, (int)AudioDriver()->getSampleRate());
-		midiOutputConverter.processMidi({ midi_bytes, msg_size }, ms);
+
+		if (m_midi_driver && m_midi_driver->OutputAcceptsMidi2())
+			m_midi_driver->Output(ms, msg_size, midi_bytes);
+		else
+			midiOutputConverter.processMidi({ midi_bytes, msg_size }, ms);
 	};
 
 	hasMidiOutput = realtime_flag = true;
