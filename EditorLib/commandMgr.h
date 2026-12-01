@@ -43,6 +43,7 @@ public:
 
 private:
 	void onNewCheckpoint();
+	void keepView(int32_t containerHandle, int32_t viewType);
 
 	ApplicationBase* m_application{};
 	std::list< std::unique_ptr<Checkpoint> > m_cmd_history;

@@ -8,6 +8,7 @@
 #include "UgDatabase.h"
 #include "./SuspendDSP.h"
 #include "Notify_msg.h"
+#include "CContainer.h"
 
 #define UNDO_HISTORY_COUNT 40
 
@@ -64,6 +65,9 @@ void CommandMgr::Undo()
 	}
 	else
 	{
+		const auto viewHandle = m_application->Document()->SelectedViewHandle;
+		const auto viewType = m_application->Document()->SelectedViewType;
+
 		// seek back to last full snapshot
 		auto it = m_history_position;
 		it++;
@@ -80,6 +84,8 @@ void CommandMgr::Undo()
 		}
 
 		m_history_position++;
+
+		keepView(viewHandle, viewType);
 	}
 
 	UpdateMenu();
@@ -87,10 +93,24 @@ void CommandMgr::Undo()
 
 void CommandMgr::Redo()
 {
+	const auto viewHandle = m_application->Document()->SelectedViewHandle;
+	const auto viewType = m_application->Document()->SelectedViewType;
+
 	m_history_position--;
 	(*m_history_position)->Redo(m_application->Document());
 
+	if (!(*m_history_position)->canUndo()) // a full snapshot: the document reloaded
+		keepView(viewHandle, viewType);
+
 	UpdateMenu();
+}
+
+// A reload brings forward the tab that was in front when its snapshot was taken. Put back the one the user is on.
+void CommandMgr::keepView(int32_t containerHandle, int32_t viewType)
+{
+	auto document = m_application->Document();
+	if (auto container = dynamic_cast<CContainer*>(document->uniqueIdDatabase.HandleToObjectWithNull(containerHandle)))
+		document->OpenView(container, viewType);
 }
 
 /*
