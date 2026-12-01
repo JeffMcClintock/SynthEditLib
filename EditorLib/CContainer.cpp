@@ -1782,7 +1782,7 @@ void CContainer::OnMenuCommand(int p_view_type, uint32_t p_command_id, gmpi::dra
 		break;
 
 	case ID_EDIT_CONTAIN:
-		OnEditContain();
+		OnEditContain(p_view_type);
 		break;
 
 	case ID_EDIT_UNCONTAIN:
@@ -2043,7 +2043,7 @@ void CContainer::OnEditToPrefab()
 }
 
 // Containerize (Containerise) Selection.
-CContainer* CContainer::OnEditContain()
+CContainer* CContainer::OnEditContain(int fromView)
 {
 	SuspendDSP x(Document()->Application());
 
@@ -2051,6 +2051,7 @@ CContainer* CContainer::OnEditContain()
 	Document()->Application()->NotifyFast(OM_SHOW_PROPERTIES, nullptr);
 
 	gmpi::drawing::RectL r{};  // calc position of new container
+	gmpi::drawing::RectL panelBounds{}; // what the selection covers on the panel
 	bool emptySelection = true;
 	for( auto vo : BaseList)
 	{
@@ -2074,6 +2075,11 @@ CContainer* CContainer::OnEditContain()
 					r = ug_rect;
 				else
 					r = gmpi::drawing::unionRect(r, ug_rect);
+
+				// a container that isn't shown on the panel covers none of it.
+				auto subContainer = dynamic_cast<CContainer*>(ug);
+				if (const auto panelRect = ug->getViewObRect(CF_PANEL_VIEW); !gmpi::drawing::empty(panelRect) && (!subContainer || subContainer->IsImbeddedView(CF_PANEL_VIEW)))
+					panelBounds = gmpi::drawing::empty(panelBounds) ? panelRect : gmpi::drawing::unionRect(panelBounds, panelRect);
 
 				if ((vo->GetFlags() & CF_IO_MOD) != 0)
 				{
@@ -2511,6 +2517,16 @@ CContainer* CContainer::OnEditContain()
 		gmpi::drawing::RectL temp{iox, canvasMidpoint, iox, canvasMidpoint};
 		output_io_mod->setViewObRect(CF_STRUCTURE_VIEW, temp);
 #endif
+	}
+
+	// Made on the panel view it is a group: shown on the panel (and on its module), where its contents were.
+	if (fromView == CF_PANEL_VIEW)
+	{
+		new_cont->GetPlug(1)->SetDefault(L"1"); // Controls on Module
+		new_cont->GetPlug(2)->SetDefault(L"1"); // Visible
+
+		if (!gmpi::drawing::empty(panelBounds))
+			new_cont->setViewObRect(CF_PANEL_VIEW, panelBounds);
 	}
 
 	// update properties browser with the new container

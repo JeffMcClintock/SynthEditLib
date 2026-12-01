@@ -732,9 +732,12 @@ inline SynthEditConfig ParseSynthEditArgs(std::vector<std::string_view>& args)
             cfg.jsonOutput = true;
             continue;
         }
+        // --containerise [--view structure|panel]
         if (flag == "containerise")
         {
-            pushCmd("containerise");
+            std::string view = "structure";
+            if (i + 2 < args.size() && stripFlagDashes(args[i + 1]) == "view") { i += 2; view = std::string(args[i]); }
+            pushCmd("containerise", {std::move(view)});
             cfg.jsonOutput = true;
             continue;
         }

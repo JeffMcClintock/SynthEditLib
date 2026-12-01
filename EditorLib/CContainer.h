@@ -157,7 +157,7 @@ public:
     void SetZoom(int view_type, float zoomFactor);
 	float GetZoom(int view_type) const;
 	void OpenViews();
-	CContainer* OnEditContain();
+	CContainer* OnEditContain(int fromView = CF_STRUCTURE_VIEW); // from CF_PANEL_VIEW: the new container shows on the panel
 	void OnEditToPrefab();
 	void OnEditUnContain();
 	void GetSelection(DO_LIST& p_list);

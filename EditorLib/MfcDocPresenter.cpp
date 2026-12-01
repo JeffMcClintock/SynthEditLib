@@ -766,7 +766,7 @@ int32_t MfcDocPresenter::OnCommand(PresenterCommand c, int32_t moduleHandle)
 		break;
 
 	case PresenterCommand::Contain:
-		container->OnEditContain();
+		container->OnEditContain(viewType);
 		break;
 
 	case PresenterCommand::UnContain:
@@ -1252,6 +1252,15 @@ void MfcDocPresenter::populateContextMenu(gmpi::api::IContextItemSink* sink, gmp
 
 	if (viewType == CF_PANEL_VIEW)
 	{
+		// on the panel it groups the selection: a container shown where its contents were.
+		menu.addItem("Containerize Selection", [this](int32_t) -> int32_t
+			{
+				container->OnMenuCommand(viewType, ID_EDIT_CONTAIN);
+				return gmpi::MP_OK;
+			},
+			flags
+		);
+
 		// SKINS
 		//		menuItemList.addItem("Structure...", getContainer(), POPUP_MENU_STRUCTURE_WPF, MS_PROPERTIES, ContextMenuBuilder::MI_NO_UNDO);
 		const int skinMenuStartId = 100;
