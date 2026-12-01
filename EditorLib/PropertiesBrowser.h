@@ -254,6 +254,9 @@ class PropertiesBrowser : public gmpi::ui::Form, public gmpi_forms::IObserver
 
 	// the paint-type list of a Fill or Stroke row.
 	void setPaint(class IPlug* pin, int32_t menuId);
+	const std::vector<std::string>& installedFonts();
+	std::vector<std::string> fonts_; // see installedFonts()
+	bool fontsListed_ = false;
 	gmpi::shared_ptr<gmpi::api::IPopupMenu> menuKeepAlive; // the list whose choice is being acted on: its view is rebuilt meanwhile
 
 	// pushes the editor view to the current builder (gmpi::ui::builder::ThreadLocalCurrentBuilder).

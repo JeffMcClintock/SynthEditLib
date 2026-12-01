@@ -4757,7 +4757,7 @@ auto r70 = gmpi::Register<PathEditor>::withXml(R"XML(
 )XML");
 }
 
-// Draws Text on one line, centred and sized to our height, as its Style paints it: Text Render's look.
+// Draws Text on one line, centred, in its Font (else sized to our height: Text Render's look), as its Style paints it.
 // Where the host lets us design (synthedit::IDesigner: the editor, panel unlocked) a double-click starts typing into the
 // text itself, in its own font, and each change is stored as the Text pin's default. Enter, Tab, a click elsewhere or
 // deselecting the module ends it; Esc puts the text back. Until then the text is one object: the host selects and drags us.
@@ -4765,6 +4765,7 @@ class VectorText final : public PluginEditor, public gmpi::api::IDrawingLayer, p
 {
     In<std::string>  pinText;
     ObjectIn<IStyle> pinStyle;
+    ObjectIn<drawing::api::ITextFormat> pinFont;
 
     gmpi::shared_ptr<synthedit::IDesigner> designer; // null = display only
 
@@ -4792,6 +4793,14 @@ class VectorText final : public PluginEditor, public gmpi::api::IDrawingLayer, p
     // top-left, on one line: the text is centred by where it is drawn, as the editor centres it.
     TextFormat makeFormat(Factory factory) const
     {
+        if (pinFont)
+        {
+            TextFormat font;
+            pinFont.value->queryInterface(&drawing::api::ITextFormat::guid, AccessPtr::put_void(font));
+            if (font)
+                return font; // drawn in rects wider than the text: it never wraps
+        }
+
         auto format = factory.createTextFormat((std::max)(1.0f, getHeight(textArea())));
         format.setWordWrapping(gmpi::drawing::WordWrapping::NoWrap);
         return format;
@@ -4859,6 +4868,13 @@ public:
                 redraw();
             };
         pinStyle.onUpdate = [this](PinBase*) { glowDirty = true; redraw(); };
+        pinFont.onUpdate = [this](PinBase*)
+            {
+                editor.clearLayout();
+                textBox = {};
+                glowDirty = true;
+                redraw();
+            };
     }
 
     ReturnCode setHost(gmpi::api::IUnknown* phost) override
@@ -5107,6 +5123,7 @@ auto r71 = gmpi::Register<VectorText>::withXml(R"XML(
     <GUI graphicsApi="GmpiGui">
       <Pin name="Text" datatype="string_utf8"/>
       <Pin name="Style" datatype="object:style"/>
+      <Pin name="Font" datatype="object:font"/>
     </GUI>
   </Plugin>
 </PluginList>
@@ -6335,6 +6352,82 @@ auto r22 = gmpi::Register<TextFormatNode>::withXml(R"XML(
 <PluginList>
   <Plugin id="SE: TextFormat" name="TextFormat" category="Experimental/Cadmium" vendor="Jeff McClintock">
     <GUI>
+      <Pin name="Font" datatype="object:font" direction="out"/>
+    </GUI>
+  </Plugin>
+</PluginList>
+)XML");
+}
+
+// CSS's font-family: "Inter, 'Segoe UI', Arial". The first one installed is used.
+static std::vector<std::string> fontFamilies(const std::string& list)
+{
+    std::vector<std::string> names;
+    for (size_t start = 0; start <= list.size();)
+    {
+        auto end = list.find(',', start);
+        if (end == std::string::npos)
+            end = list.size();
+
+        const auto name = list.substr(start, end - start);
+        constexpr const char* trim = " \t\"'";
+        if (const auto first = name.find_first_not_of(trim); first != std::string::npos)
+            names.push_back(name.substr(first, name.find_last_not_of(trim) + 1 - first));
+
+        start = end + 1;
+    }
+    return names;
+}
+
+// Bundles how text is set into a single 'object:font' output, as Style does for how a shape is painted.
+// Size is CSS's font-size. A family that isn't installed falls back to the next, then to Arial.
+struct FontBuilder final : public GraphicsProcessor
+{
+    In<std::string> pinFamily;
+    In<int32_t>     pinWeight;
+    In<float>       pinSize;
+    In<bool>        pinItalic;
+    ObjectOut<drawing::api::ITextFormat> pinFont;
+
+    FontBuilder()
+    {
+        pinFamily.value = "Arial";
+        pinWeight.value = 400;
+        pinSize.value = 16.0f;
+    }
+
+    ReturnCode process() override
+    {
+        const auto names = fontFamilies(pinFamily.value);
+        const std::vector<std::string_view> stack(names.begin(), names.end());
+
+        // a new format each time: one a module holds can't change under it.
+        auto format = drawingFactory.createTextFormat(
+            (std::max)(1.0f, pinSize.value),
+            stack,
+            static_cast<FontWeight>(std::clamp(pinWeight.value, 1, 999)),
+            pinItalic.value ? FontStyle::Italic : FontStyle::Normal,
+            FontStretch::Normal,
+            FontFlags::SystemHeight
+        );
+
+        pinFont = AccessPtr::get(format);
+        return ReturnCode::Ok;
+    }
+};
+
+namespace
+{
+auto r72 = gmpi::Register<FontBuilder>::withXml(R"XML(
+<?xml version="1.0" encoding="utf-8" ?>
+
+<PluginList>
+  <Plugin id="SE: Font" name="Font" category="Experimental/Cadmium" vendor="Jeff McClintock">
+    <GUI>
+      <Pin name="Family" datatype="string_utf8" default="Arial"/>
+      <Pin name="Weight" datatype="enum" default="400" metadata="Thin=100,Extra Light=200,Light=300,Regular=400,Medium=500,Semi Bold=600,Bold=700,Extra Bold=800,Black=900"/>
+      <Pin name="Size" datatype="float" default="16"/>
+      <Pin name="Italic" datatype="bool"/>
       <Pin name="Font" datatype="object:font" direction="out"/>
     </GUI>
   </Plugin>

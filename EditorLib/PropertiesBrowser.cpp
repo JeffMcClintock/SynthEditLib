@@ -201,6 +201,7 @@ namespace
 	const wchar_t* const kLinearGradientModuleId = L"SE: LinearGradient";
 	const wchar_t* const kRadialGradientModuleId = L"SE: RadialGradient";
 	const wchar_t* const kGradientStopModuleId = L"SE: GradientStop";
+	const wchar_t* const kFontModuleId = L"SE: Font";
 
 	// what a Fill or Stroke can be painted with, in the order they are listed (ids from 1).
 	const wchar_t* const kPaintModuleIds[] = { kSolidBrushModuleId, kLinearGradientModuleId, kRadialGradientModuleId };
@@ -435,8 +436,76 @@ namespace
 		document->Application()->CommandManager()->DoCheckpoint(L"Add Style", undo, redo);
 	}
 
-	// Sets a pin's default. One undo step.
-	void setDefaultUndoable(IPlug* pin, const std::wstring& value, const wchar_t* description)
+	// Which installed font a Font's Family (CSS's font-family: "Inter, 'Segoe UI', Arial") comes to: the first of
+	// them that is installed, else Arial. As an index from 1, 0 = none.
+	int32_t familyInUse(const std::wstring& familyList, const std::vector<std::string>& installed)
+	{
+		const auto find = [&installed](std::string name) -> int32_t
+			{
+				const auto lower = [](std::string& text) { for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
+				lower(name);
+
+				for (size_t i = 0; i < installed.size(); ++i)
+				{
+					auto candidate = installed[i];
+					lower(candidate);
+					if (candidate == name)
+						return static_cast<int32_t>(i) + 1;
+				}
+				return 0;
+			};
+
+		const auto list = WStringToUtf8(familyList);
+		for (size_t start = 0; start <= list.size();)
+		{
+			auto end = list.find(',', start);
+			if (end == std::string::npos)
+				end = list.size();
+
+			const auto name = list.substr(start, end - start);
+			constexpr const char* trim = " \t\"'";
+			if (const auto first = name.find_first_not_of(trim); first != std::string::npos)
+			{
+				if (const auto found = find(name.substr(first, name.find_last_not_of(trim) + 1 - first)))
+					return found;
+			}
+			start = end + 1;
+		}
+		return find("Arial");
+	}
+
+	// Adds a Font just left of 'mod', wired to its 'pin'. One undo step.
+	void addFontModule(CUG* mod, IPlug* pin)
+	{
+		auto document = mod->Document();
+		const auto pinIndex = pinIndexOf(mod, pin);
+		if (!document || pinIndex < 0)
+			return;
+
+		const auto r = mod->getViewObRect(CF_STRUCTURE_VIEW);
+		const gmpi::drawing::PointL at{ (std::max)(0, static_cast<int>(r.left) - kStyleLeftBy), r.top + kBrushSpacing * pinIndex };
+
+		const auto moduleHandle = mod->Handle();
+		const auto font = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+		const auto fontLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+
+		auto redo = [moduleHandle, pinIndex, font, fontLine, at](CSynthEditDocBase* document)
+			{
+				if (addWiredModule(document, moduleHandle, pinIndex, kFontModuleId, font, fontLine, at))
+					keepSelected(document, moduleHandle);
+			};
+
+		auto undo = [font](CSynthEditDocBase* document)
+			{
+				deleteModule(document, font);
+			};
+
+		redo(document);
+		document->Application()->CommandManager()->DoCheckpoint(L"Add Font", undo, redo);
+	}
+
+	// Sets a pin's default. One undo step, none for a value it already holds.
+	void setDefaultUndoable(IPlug* pin, const std::wstring& value, const std::wstring& description)
 	{
 		auto module = pin->UG();
 		auto document = module->Document();
@@ -456,7 +525,87 @@ namespace
 
 		const auto before = pin->GetDefault();
 		pin->SetDefault(value);
-		document->Application()->CommandManager()->DoCheckpoint(description, set(before), set(value));
+		const auto after = pin->GetDefault();
+		if (after != before)
+			document->Application()->CommandManager()->DoCheckpoint(description, set(before), set(after));
+	}
+
+	// A pin's value edited in the browser.
+	void editDefault(IPlug* pin, const std::wstring& value)
+	{
+		setDefaultUndoable(pin, value, L"Edit " + pin->getName());
+	}
+
+	// A pin renamed in the browser. One undo step.
+	void renamePin(CUG* module, IPlug* pin, const std::wstring& name)
+	{
+		auto document = module->Document();
+		const auto index = pinIndexOf(module, pin);
+		if (!document || index < 0)
+			return;
+
+		const auto set = [handle = module->Handle(), index](std::wstring v)
+			{
+				return [handle, index, v](CSynthEditDocBase* document)
+					{
+						auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle));
+						if (auto pin = module ? module->GetPlug(index) : nullptr)
+							pin->setName(v);
+					};
+			};
+
+		const auto before = pin->getName();
+		pin->setName(name);
+		const auto after = pin->getName();
+		if (after != before)
+			document->Application()->CommandManager()->DoCheckpoint(L"Rename Pin", set(before), set(after));
+	}
+
+	// A module renamed in the browser. One undo step.
+	void renameModule(CUG* module, const std::string& name)
+	{
+		auto document = module->Document();
+		if (!document)
+			return;
+
+		const auto set = [handle = module->Handle()](std::string v)
+			{
+				return [handle, v](CSynthEditDocBase* document)
+					{
+						if (auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle)))
+							module->name.set(v);
+					};
+			};
+
+		const auto before = module->name.get();
+		module->name.set(name);
+		const auto after = module->name.get();
+		if (after != before)
+			document->Application()->CommandManager()->DoCheckpoint(L"Rename", set(before), set(after));
+	}
+
+	// A module's panel rect set in the browser. One undo step.
+	void setPanelRect(CUG* module, gmpi::drawing::RectL rect)
+	{
+		auto document = module->Document();
+		if (!document)
+			return;
+
+		const auto set = [handle = module->Handle()](gmpi::drawing::RectL r)
+			{
+				return [handle, r](CSynthEditDocBase* document)
+					{
+						auto rect = r;
+						if (auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle)))
+							module->setViewObRect(CF_PANEL_VIEW, rect);
+					};
+			};
+
+		const auto before = module->getViewObRect(CF_PANEL_VIEW);
+		module->setViewObRect(CF_PANEL_VIEW, rect);
+		const auto after = module->getViewObRect(CF_PANEL_VIEW);
+		if (after != before)
+			document->Application()->CommandManager()->DoCheckpoint(L"Layout", set(before), set(after));
 	}
 
 	// Adds a module wired to 'pin' of 'target'. 'shown' is the module the user is working on. One undo step.
@@ -1133,6 +1282,37 @@ gmpi::ui::builder::View* PropertiesBrowser::createParameterFieldEditorView(
 
 // Removes what is wired to a Style pin, a Style's Fill or Stroke pin, or a gradient's Stop pin: the module, or only the wire
 // when something else uses it. With it goes what only it used. Undone as any delete is, from the document's checkpoint.
+// The font families the drawing system lists, in order. None where it can't list them.
+const std::vector<std::string>& PropertiesBrowser::installedFonts()
+{
+	if (fontsListed_ || !host)
+		return fonts_;
+
+	fontsListed_ = true;
+
+	gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+	host->getDrawingFactory(unknown.put());
+	gmpi::shared_ptr<gmpi::drawing::api::IFactory> factory;
+	if (unknown)
+		unknown->queryInterface(&gmpi::drawing::api::IFactory::guid, factory.put_void());
+
+	for (int32_t i = 0; factory; ++i)
+	{
+		gmpi::ReturnString name;
+		if (gmpi::ReturnCode::Ok != factory->getFontFamilyName(i, &name))
+			break;
+
+		// a combo's list is "name=id,...": a name with either can't go in one.
+		if (!name.cppString.empty() && name.cppString.find_first_of(",=") == std::string::npos)
+			fonts_.push_back(name.cppString);
+	}
+
+	const auto lower = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return text; };
+	std::sort(fonts_.begin(), fonts_.end(), [&lower](const std::string& a, const std::string& b) { return lower(a) < lower(b); });
+	fonts_.erase(std::unique(fonts_.begin(), fonts_.end()), fonts_.end());
+	return fonts_;
+}
+
 void PropertiesBrowser::removeWired(IPlug* pin, const char* objectClass)
 {
 	auto shown = viewModel.currentModule;
@@ -1369,7 +1549,7 @@ void PropertiesBrowser::Body()
 		// (modified flag, presenter refresh). Routed through validateAndSave since StateRef is read-only.
 		gmpi::ui::TextEdit field(
 			mod->name
-			, [this, mod](const std::string& v) { if (!moduleStillShown(mod)) return; mod->name.set(v); }   // E61
+			, [this, mod](const std::string& v) { if (!moduleStillShown(mod)) return; renameModule(mod, v); }   // E61
 		);
 		field.view->bounds = { 0, 0, 0, rowHeight() }; // height is what the outer Grid reads via auto_size
 	}
@@ -1414,7 +1594,7 @@ void PropertiesBrowser::Body()
 						// the panel, and notifies the view-model, which re-seeds all four layout
 						// States. NOTE: don't invalidateView() here — that would synchronously
 						// destroy this text editor mid-commit.
-						mod->setViewObRect(CF_PANEL_VIEW, r);
+						setPanelRect(mod, r);
 						// No notification fires when the stored rect didn't change (e.g. input that
 						// normalizes back to the current value), so correct the display regardless.
 						statePtr->set(std::to_string(extract(mod->getViewObRect(CF_PANEL_VIEW))));
@@ -1485,7 +1665,7 @@ void PropertiesBrowser::Body()
 				const auto newVal = atof(val.c_str());
 
 				if (!isUnchangedEdit(stored, newVal))
-					pin->SetDefault(Utf8ToWstring(fullPrecisionString(newVal))); // full precision, the display rounds.
+					editDefault(pin, Utf8ToWstring(fullPrecisionString(newVal))); // full precision, the display rounds.
 			}
 		);
 
@@ -1518,7 +1698,7 @@ void PropertiesBrowser::Body()
 
 					const auto newValue = Utf8ToWstring(hex);
 					if (newValue != pin->GetDefault())
-						pin->SetDefault(newValue);
+						editDefault(pin, newValue);
 				}
 		);
 		textbox.view->selfOwnedStates.push_back(std::move(converter));
@@ -1531,7 +1711,7 @@ void PropertiesBrowser::Body()
 		auto swatch = std::make_unique<ColorSwatchView>(pin->m_default);
 		swatch->onPick = [pin](const std::string& hex)
 		{
-			pin->SetDefault(Utf8ToWstring(hex));
+			editDefault(pin, Utf8ToWstring(hex));
 		};
 		gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(swatch));
 	};
@@ -1600,6 +1780,7 @@ void PropertiesBrowser::Body()
 		int rows = 0;
 		bool inGlow = false;
 		bool glowOn = true;
+		bool strokeOn = true;
 
 		for (auto pin : mod->Plugs)
 		{
@@ -1651,6 +1832,12 @@ void PropertiesBrowser::Body()
 			}
 
 			if (follow && !glowOn && pin->getName().starts_with(L"Glow"))
+				continue;
+
+			// nor are a stroke's settings, without a stroke.
+			if (follow && takesObject(pin, "brush") && pin->getName() == L"Stroke")
+				strokeOn = pin->HasActiveConnections();
+			else if (follow && !strokeOn && (pin->getName() == L"Stroke Width" || pin->getName() == L"Cap"))
 				continue;
 
 			if (auto brush = follow ? wiredSource(pin, "brush") : nullptr)
@@ -1710,6 +1897,49 @@ void PropertiesBrowser::Body()
 				continue;
 			}
 
+			// A Font's Family is chosen from the fonts installed, where they can be listed. The list shows the one in use.
+			if (mod->getType()->UniqueId() == kFontModuleId && pin->getName() == L"Family" && pin->getDatatype() == DT_STRING_UTF8
+				&& pin->can_set_value() && !pin->HasActiveConnections() && !installedFonts().empty())
+			{
+				gmpi::ui::Grid row(
+					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
+					, {}
+				);
+				gmpi::ui::Label name(WStringToUtf8(pin->getName()));
+
+				gmpi::ui::ComboBox combo_builder({});
+				auto& combo = combo_builder.view;
+				{
+					std::string list;
+					int32_t id = 0;
+					for (const auto& font : installedFonts())
+						list += (list.empty() ? "" : ",") + font + "=" + std::to_string(++id);
+
+					auto state = std::make_unique< gmpi_forms::State<std::string> >(list);
+					combo->enum_list.setSource(state.get());
+					combo->selfOwnedStates.push_back(std::move(state));
+				}
+				{
+					auto converter = std::make_unique<StateTypeConverter<std::wstring, int32_t> >();
+					converter->from.setSource(&pin->m_default);
+					converter->convertForward = [this](std::wstring val) -> int32_t
+						{
+							return familyInUse(val, installedFonts());
+						};
+					converter->init();
+
+					combo->enum_value.setSource(&converter->to);
+					combo->validateAndSave = [this, mod, pin](int32_t selectedId)
+						{
+							const auto& fonts = installedFonts();
+							if (moduleStillShown(mod) && selectedId >= 1 && selectedId <= static_cast<int32_t>(fonts.size()))
+								editDefault(pin, Utf8ToWstring(fonts[selectedId - 1]));
+						};
+					combo->selfOwnedStates.push_back(std::move(converter));
+				}
+				continue;
+			}
+
 			constexpr float buttonWidth{ 20 };
 			const auto isFilename = (pin->getDatatype() == DT_TEXT || pin->getDatatype() == DT_STRING_UTF8) && pin->is_filename();
 			const auto isColor = pin->getDatatype() == DT_STRUCT && pin->getClassName() == "color";
@@ -1757,7 +1987,7 @@ void PropertiesBrowser::Body()
 					, [this, mod, pin](const std::string& val) -> void
 						{
 							if (!moduleStillShown(mod)) return;   // E61 -- the reported crash
-							pin->setName(Utf8ToWstring(val));
+							renamePin(mod, pin, Utf8ToWstring(val));
 						}
 				);
 			}
@@ -1801,7 +2031,7 @@ void PropertiesBrowser::Body()
 						combo->enum_value.setSource(&converter->to);
 						combo->validateAndSave = [pin](int32_t selectedId)
 							{
-								pin->SetDefault(std::to_wstring(selectedId));
+								editDefault(pin, std::to_wstring(selectedId));
 							};
 						combo->selfOwnedStates.push_back(std::move(converter));
 						combo->readOnly = readonly;
@@ -1823,7 +2053,7 @@ void PropertiesBrowser::Body()
 					auto tickBox = std::make_unique<gmpi::ui::builder::TickBox>(converter->to);
 					tickBox->validateAndSave = [pin](bool newValue) -> void
 						{
-							pin->SetDefault(std::to_wstring(newValue));
+							editDefault(pin, std::to_wstring(newValue));
 						};
 					tickBox->selfOwnedStates.push_back(std::move(converter));
 					tickBox->readOnly = readonly;
@@ -1867,7 +2097,7 @@ void PropertiesBrowser::Body()
 							const auto newText  = std::to_string(atoi(val.c_str()));
 
 							if (prevText != newText)
-								pin->SetDefault(Utf8ToWstring(newText));
+								editDefault(pin, Utf8ToWstring(newText));
 						}
 					);
 					textbox.view->selfOwnedStates.push_back(std::move(converter));
@@ -1899,7 +2129,7 @@ void PropertiesBrowser::Body()
 						, [this, mod, pin](const std::string& val) -> void
 							{
 								if (!moduleStillShown(mod)) return;   // E61
-								pin->SetDefault(Utf8ToWstring(val));
+								editDefault(pin, Utf8ToWstring(val));
 							}
 					);
 					textbox.view->selfOwnedStates.push_back(std::move(converter));
@@ -1937,7 +2167,7 @@ void PropertiesBrowser::Body()
 									return; // no change.
 
 								const auto shortpath = pin->UG()->Application()->ShortenFilename(fullPath, WStringToUtf8(pin->getFileExt()));
-								pin->SetDefault(Utf8ToWstring(shortpath));
+								editDefault(pin, Utf8ToWstring(shortpath));
 							};
 						browseButton->selfOwnedStates.push_back(std::move(converter2));
 
@@ -1956,43 +2186,53 @@ void PropertiesBrowser::Body()
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 		gmpi::ui::Label heading("PINS", { 0, 0, 0, headingHeight });
 
-		pinRows(mod, false);
+		// a Style shows as it does under the module it styles: its brushes, and what they are set to.
+		pinRows(mod, mod->getType()->UniqueId() == kStyleModuleId);
 	}
 
-	// Style: the Style module wired to each Style pin, as a drawing program shows a shape's fill and stroke.
-	for (auto pin : mod->Plugs)
+	// Font and Style: the module wired to each Font or Style pin, as a drawing program shows text's typography,
+	// then a shape's fill and stroke.
+	const bool canAddFont = ModuleFactory()->GetById(kFontModuleId) != nullptr;
+	for (const char* objectClass : { "font", "style" })
 	{
-		if (pin->DisableIfNotConnected() || !takesObject(pin, "style"))
-			continue;
+		const bool isStyle = std::string_view(objectClass) == "style";
 
-		auto style = wiredSource(pin, "style");
-		if (!style && (pin->HasActiveConnections() || !canAddStyle))
-			continue;
-
-		auto title = pin->getName();
-		for (auto& ch : title)
-			ch = static_cast<wchar_t>(std::towupper(ch));
-
-		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
-
-		// the heading: '-' removes the Style, '+' adds one, stroked.
+		for (auto pin : mod->Plugs)
 		{
-			gmpi::ui::Grid row(
-				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
-				, {}
-			);
-			gmpi::ui::Label heading(WStringToUtf8(title));
+			if (pin->DisableIfNotConnected() || !takesObject(pin, objectClass))
+				continue;
 
-			if (style)
-				rowButton("-", [this, mod, pin]() { if (moduleStillShown(mod)) removeWired(pin, "style"); });
-			else
-				rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addStyleModule(mod, pin); });
-		}
+			auto source = wiredSource(pin, objectClass);
+			if (!source && (pin->HasActiveConnections() || !(isStyle ? canAddStyle : canAddFont)))
+				continue;
 
-		if (style)
-		{
-			viewModel.linkedModules.push_back(style);
-			pinRows(style, true);
+			auto title = pin->getName();
+			for (auto& ch : title)
+				ch = static_cast<wchar_t>(std::towupper(ch));
+
+			gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
+
+			// the heading: '-' removes the module, '+' adds one (a Style comes stroked).
+			{
+				gmpi::ui::Grid row(
+					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+					, {}
+				);
+				gmpi::ui::Label heading(WStringToUtf8(title));
+
+				if (source)
+					rowButton("-", [this, mod, pin, objectClass]() { if (moduleStillShown(mod)) removeWired(pin, objectClass); });
+				else if (isStyle)
+					rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addStyleModule(mod, pin); });
+				else
+					rowButton("+", [this, mod, pin]() { if (moduleStillShown(mod)) addFontModule(mod, pin); });
+			}
+
+			if (source)
+			{
+				viewModel.linkedModules.push_back(source);
+				pinRows(source, true);
+			}
 		}
 	}
 
