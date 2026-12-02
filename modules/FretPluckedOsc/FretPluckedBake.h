@@ -19,6 +19,7 @@ struct Params
 	float spectrumTilt = 1.0f; // initial level of partial n relative to the lowest: (n/lowest)^-tilt.
 	float decayTime = 4.0f;    // T60 of the lowest partial, seconds.
 	float decayTilt = 1.0f;    // T60 of partial n: decayTime / (n/lowest)^decayTilt.
+	float aftersound = 0.0f;   // 0..1: share of every partial that ignores the tilt and decays at decayTime (a piano's slow second stage).
 	float beatRate = 1.0f;     // beats per second of a partial at 440 Hz; others beat in proportion to their frequency.
 	float beating = 0.5f;      // 0..1: level of each partial's beating twin.
 	float stiffness = 0.0f;    // string stiffness B, in units of 1e-4: partial n goes sharp by sqrt(1 + B n^2).
@@ -55,7 +56,9 @@ struct Partial
 	double ratio;            // frequency relative to f0, spacing and stiffness applied.
 	double scale = 1.0;      // unison copies scale the whole partial, so they are detuned in cents.
 	double amplitude;        // of the partial and its twin together, at their peak.
-	double t60;              // seconds.
+	double t60;              // seconds, of the prompt stage.
+	double slowT60 = 1.0;    // seconds, of the aftersound stage.
+	double aftersound = 0.0; // share of the amplitude in the aftersound stage.
 	double beatsPerHz = 0.0; // the twin sits this many Hz above, per Hz of the partial's frequency.
 	double twinLevel = 0.0;  // of the twin, relative to the partial.
 

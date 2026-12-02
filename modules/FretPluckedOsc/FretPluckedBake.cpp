@@ -184,9 +184,15 @@ double renderNote(const Params& p, int midiNote, const std::vector<Partial>& par
 	{
 		const double hz = part.hz(l.rootHz);
 		const double share = 1.0 / (1.0 + part.twinLevel);
-		addSine(hz, part.amplitude * share, part.t60);
+		// Two stages in phase: the prompt sound at the partial's own rate, the aftersound at the shared slow one.
+		auto addStages = [&](double hz, double amplitude)
+		{
+			addSine(hz, amplitude * (1.0 - part.aftersound), part.t60);
+			addSine(hz, amplitude * part.aftersound, part.slowT60);
+		};
+		addStages(hz, part.amplitude * share);
 		if (part.twinLevel > 0.0)
-			addSine(hz + beatHz(part, hz, loopLength), part.amplitude * part.twinLevel * share, part.t60);
+			addStages(hz + beatHz(part, hz, loopLength), part.amplitude * part.twinLevel * share);
 	}
 
 	// Crossfade the end of the loop into the frozen tail leading up to the loop start, so the wrap E -> S is continuous.
@@ -252,6 +258,8 @@ std::vector<Partial> partials(const Params& p)
 		part.ratio = (1.0 + (n - 1) * static_cast<double>(p.spacing)) * std::sqrt(1.0 + b * n * n) / lowestStretch;
 		part.amplitude = std::pow(relative, -static_cast<double>(p.spectrumTilt));
 		part.t60 = (std::max)(1e-3, p.decayTime / std::pow(relative, static_cast<double>(p.decayTilt)));
+		part.slowT60 = (std::max)(1e-3, static_cast<double>(p.decayTime));
+		part.aftersound = std::clamp(static_cast<double>(p.aftersound), 0.0, 1.0);
 		part.twinLevel = twinLevel;
 		part.beatsPerHz = p.beatRate / 440.0 * (1.0 + beatSpread * (2.0 * unit(0xBEA7000000000000ull ^ static_cast<uint64_t>(n)) - 1.0));
 
@@ -330,7 +338,7 @@ std::vector<Burst> bodyBursts(int midiNote)
 
 namespace
 {
-constexpr uint32_t envelopeBlobVersion = 2; // bump whenever Params changes layout.
+constexpr uint32_t envelopeBlobVersion = 3; // bump whenever Params changes layout.
 }
 
 std::vector<uint8_t> envelopeBlob(const Params& p)

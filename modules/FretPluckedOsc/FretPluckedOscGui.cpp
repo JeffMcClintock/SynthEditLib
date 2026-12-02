@@ -109,7 +109,8 @@ ReturnCode FretPluckedOscGui::render(drawing::api::IDeviceContext* dc)
 		const double share = 1.0 / (1.0 + part.twinLevel);
 		const double twin = part.twinLevel * share;
 		const double beat = std::sqrt(share * share + twin * twin + 2.0 * share * twin * std::cos(twoPi * beatHz(part, part.hz(f0), loopLength) * t));
-		return static_cast<float>(20.0 * std::log10(part.amplitude * beat / maxAmplitude) + floorDb * (decayed / part.t60 + tail / tailT60));
+		const double stages = (1.0 - part.aftersound) * std::pow(10.0, floorDb / 20.0 * decayed / part.t60) + part.aftersound * std::pow(10.0, floorDb / 20.0 * decayed / part.slowT60);
+		return static_cast<float>(20.0 * std::log10(part.amplitude * beat * stages / maxAmplitude) + floorDb * tail / tailT60);
 	};
 
 	// Oblique projection: time left to right, frequency receding from the front (highest) to the back (lowest).

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Document file_format="150000" vst_latencyCompensation="1" SelectedViewHandle="1753510702" SelectedViewType="256" emulate_ignore_pc="true" vst_preset_count="64" vst_version="1.0.0">
+<Document file_format="150000" vst_latencyCompensation="1" SelectedViewHandle="1753510702" SelectedViewType="128" emulate_ignore_pc="true" vst_preset_count="64" vst_version="1.0.0">
     <WindowLayout>
         <MainWindow l="38" t="38" r="2918" b="1853" monitor="\\.\DISPLAY1" ml="0" mt="0" mr="3840" mb="2160"/>
     </WindowLayout>
@@ -9,17 +9,71 @@
         </plugs>
         <structRect l="0" r="0" t="0" b="0"/>
         <PatchManager>
-            <ProgramNames/>
+            <ProgramNames>
+                <Name idx="1" text="Acoustic Grand Piano"/>
+                <Name idx="2" text="Bright Acoustic Piano"/>
+                <Name idx="3" text="Electric Grand Piano"/>
+                <Name idx="4" text="Honky-tonk Piano"/>
+                <Name idx="5" text="Harpsichord"/>
+                <Name idx="6" text="Clavinet"/>
+                <Name idx="7" text="Nylon Guitar"/>
+                <Name idx="8" text="Steel Guitar"/>
+                <Name idx="9" text="Jazz Guitar"/>
+                <Name idx="10" text="Clean Guitar"/>
+                <Name idx="11" text="Overdriven Guitar"/>
+                <Name idx="12" text="Distortion Guitar"/>
+                <Name idx="13" text="Acoustic Bass"/>
+                <Name idx="14" text="Slap Bass 1"/>
+                <Name idx="15" text="Slap Bass 2"/>
+                <Name idx="16" text="Pizzicato Strings"/>
+                <Name idx="17" text="Harp"/>
+                <Name idx="18" text="Sitar"/>
+                <Name idx="19" text="Banjo"/>
+                <Name idx="20" text="Shamisen"/>
+            </ProgramNames>
             <Parameters>
+                <param type="29" handle="13007926" shortName="ProgramCategory" private="true" hostControl="51">
+                    <patch-list>
+                        <s></s>
+                        <s repeat="6">Piano</s>
+                        <s repeat="6">Guitar</s>
+                        <s repeat="3">Bass</s>
+                        <s repeat="2">Strings</s>
+                        <s repeat="3">Plucked</s>
+                        <s repeat="107"></s>
+                    </patch-list>
+                </param>
                 <param type="6" handle="27241617" shortName="Pick Noise" vstParameterNumber="11" module="1597901784" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
                         <s>0.760001</s>
-                        <s repeat="127">0.3</s>
+                        <s>0.412956</s>
+                        <s>0.427529</s>
+                        <s>0.280381</s>
+                        <s>0.361936</s>
+                        <s>0.085605</s>
+                        <s>0.397429</s>
+                        <s>0.327925</s>
+                        <s>0.195079</s>
+                        <s>0.104108</s>
+                        <s>0.586827</s>
+                        <s>0.353234</s>
+                        <s>0.755744</s>
+                        <s>0.394057</s>
+                        <s>0.760571</s>
+                        <s>0.230371</s>
+                        <s>0.529351</s>
+                        <s>0.192328</s>
+                        <s>0.954276</s>
+                        <s>0.918532</s>
+                        <s>0.561318</s>
+                        <s repeat="107">0.3</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="172612947" shortName="Harmonic Spacing" vstParameterNumber="5" module="688333816" moduleParamId="0" RangeMinimum="0.25" RangeMaximum="3">
                     <patch-list>
-                        <s repeat="128">1</s>
+                        <s>1</s>
+                        <s repeat="20">0.999999</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="265008349" shortName="BenderRange" ignorePC="true" automation="50331648" private="true" module="94852515" hostControl="42" RangeMaximum="127.99219">
@@ -50,13 +104,53 @@
                 <param type="6" handle="964664176" shortName="Body" vstParameterNumber="10" module="883550681" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
                         <s>0.364586</s>
-                        <s repeat="127">0.3</s>
+                        <s>0.249389</s>
+                        <s>0.085266</s>
+                        <s>0.098282</s>
+                        <s>0.121264</s>
+                        <s>0</s>
+                        <s>0.021576</s>
+                        <s>0.06703</s>
+                        <s>0.228291</s>
+                        <s>0.010189</s>
+                        <s>0.018663</s>
+                        <s>0.206438</s>
+                        <s>0.138704</s>
+                        <s>0.003321</s>
+                        <s>0.014033</s>
+                        <s>0.002127</s>
+                        <s>0.06107</s>
+                        <s>0</s>
+                        <s>0.001247</s>
+                        <s>0.015758</s>
+                        <s>0.005846</s>
+                        <s repeat="107">0.3</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1065270422" shortName="Unison" vstParameterNumber="13" module="1494387070" moduleParamId="0" RangeMaximum="8">
                     <patch-list>
                         <s>6.41669</s>
-                        <s repeat="127">2</s>
+                        <s>0.23044</s>
+                        <s>0.1004</s>
+                        <s>0.17276</s>
+                        <s>0.280104</s>
+                        <s>0.13488</s>
+                        <s>0</s>
+                        <s>0.149712</s>
+                        <s>0.108136</s>
+                        <s>0.121384</s>
+                        <s>0.168408</s>
+                        <s>0.389512</s>
+                        <s>0.259248</s>
+                        <s>0.202056</s>
+                        <s>0.069712</s>
+                        <s>0.346952</s>
+                        <s>0.03988</s>
+                        <s>0.26616</s>
+                        <s>0.084968</s>
+                        <s>0.023712</s>
+                        <s>0.09844</s>
+                        <s repeat="107">2</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1098945969" shortName="Volume" vstParameterNumber="9" module="1573812798" moduleParamId="0">
@@ -67,19 +161,80 @@
                 </param>
                 <param type="6" handle="1103281740" shortName="Body Mix" vstParameterNumber="18" module="123368770" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
-                        <s repeat="128">1</s>
+                        <s>1</s>
+                        <s>0.674855</s>
+                        <s>0.492014</s>
+                        <s>0.223571</s>
+                        <s>0.675418</s>
+                        <s>0.518485</s>
+                        <s>0.637645</s>
+                        <s>0.633863</s>
+                        <s>0.423161</s>
+                        <s>0.252955</s>
+                        <s>0.382109</s>
+                        <s>0.732479</s>
+                        <s>0.008346</s>
+                        <s>0.330863</s>
+                        <s>0.697654</s>
+                        <s>0</s>
+                        <s>0.486695</s>
+                        <s>1</s>
+                        <s>0.326422</s>
+                        <s>0.360214</s>
+                        <s>0.308094</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1127554738" shortName="Decay Time" vstParameterNumber="1" module="1381965340" moduleParamId="0" RangeMinimum="0.2">
                     <patch-list>
                         <s>7.90182</s>
-                        <s repeat="127">4</s>
+                        <s>6.34884</s>
+                        <s>8.2697</s>
+                        <s>6.29431</s>
+                        <s>8.38578</s>
+                        <s>5.94329</s>
+                        <s>9.67675</s>
+                        <s>6.98117</s>
+                        <s>5.88396</s>
+                        <s>4.58572</s>
+                        <s>4.1706</s>
+                        <s>9.69125</s>
+                        <s>10</s>
+                        <s>9.93855</s>
+                        <s>9.67342</s>
+                        <s>9.8597</s>
+                        <s>0.903297</s>
+                        <s>3.23982</s>
+                        <s>9.80883</s>
+                        <s>5.26183</s>
+                        <s>3.94295</s>
+                        <s repeat="107">4</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1223455014" shortName="Body Resonance" vstParameterNumber="16" module="1605531574" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
                         <s>0.466365</s>
-                        <s repeat="127">0.5</s>
+                        <s>0.159809</s>
+                        <s>0.263252</s>
+                        <s>0.680912</s>
+                        <s>0.32718</s>
+                        <s>0.605556</s>
+                        <s>0.959607</s>
+                        <s>0.427288</s>
+                        <s>0.752332</s>
+                        <s>0.826652</s>
+                        <s>0.794182</s>
+                        <s>0.874343</s>
+                        <s>0.098316</s>
+                        <s>0.752522</s>
+                        <s>0.390771</s>
+                        <s>0.71581</s>
+                        <s>0.693617</s>
+                        <s>0.244888</s>
+                        <s>0.697734</s>
+                        <s>0.71584</s>
+                        <s>0.955085</s>
+                        <s repeat="107">0.5</s>
                     </patch-list>
                 </param>
                 <param type="8" handle="1274304122" shortName="Polyphony" ignorePC="true" private="true" module="1753510702" hostControl="21" RangeMinimum="1" RangeMaximum="128">
@@ -107,19 +262,78 @@
                 </param>
                 <param type="6" handle="1456048211" shortName="Beating" vstParameterNumber="3" module="919990628" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
-                        <s repeat="128">0.5</s>
+                        <s>0.5</s>
+                        <s>0.165939</s>
+                        <s>0.067407</s>
+                        <s>0.010605</s>
+                        <s>0.026492</s>
+                        <s>0</s>
+                        <s>0.859042</s>
+                        <s>0.089139</s>
+                        <s>0.005454</s>
+                        <s>0.212441</s>
+                        <s>0.005022</s>
+                        <s>0.279491</s>
+                        <s>0</s>
+                        <s>0.01471</s>
+                        <s>0.016043</s>
+                        <s>0.876533</s>
+                        <s>0.953241</s>
+                        <s>0.160486</s>
+                        <s>0.000369</s>
+                        <s>0.003952</s>
+                        <s>0.003154</s>
+                        <s repeat="107">0.5</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1510434463" shortName="Stiffness" vstParameterNumber="14" module="981477686" moduleParamId="0" RangeMaximum="100">
                     <patch-list>
                         <s>18.7372</s>
-                        <s repeat="127">1</s>
+                        <s>2.7583</s>
+                        <s>2.3671</s>
+                        <s>1.5386</s>
+                        <s>0.8759</s>
+                        <s>0.0624</s>
+                        <s repeat="2">0</s>
+                        <s>0.1959</s>
+                        <s>0.3966</s>
+                        <s>1.5735</s>
+                        <s>0</s>
+                        <s>0.2285</s>
+                        <s repeat="2">0</s>
+                        <s>0.0405</s>
+                        <s>0.0998</s>
+                        <s>0.4062</s>
+                        <s>0</s>
+                        <s>0.0249</s>
+                        <s>0.0419</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1515280981" shortName="Body Size" vstParameterNumber="15" module="380423003" moduleParamId="0" RangeMinimum="0.5" RangeMaximum="2">
                     <patch-list>
                         <s>0.975887</s>
-                        <s repeat="127">1</s>
+                        <s>0.642302</s>
+                        <s>1.94584</s>
+                        <s>1.99422</s>
+                        <s>1.9617</s>
+                        <s>2</s>
+                        <s>1.20925</s>
+                        <s>1.92039</s>
+                        <s>1.89766</s>
+                        <s>1.99673</s>
+                        <s>1.95708</s>
+                        <s>0.5</s>
+                        <s>1.87811</s>
+                        <s>1.247</s>
+                        <s>1.90451</s>
+                        <s>1.80499</s>
+                        <s>1.22175</s>
+                        <s>0.602256</s>
+                        <s>1.99553</s>
+                        <s>1.52333</s>
+                        <s>1.9149</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="8" handle="1560172041" shortName="ReserveVoices" ignorePC="true" private="true" module="1753510702" hostControl="22" RangeMaximum="128">
@@ -135,24 +349,92 @@
                 <param type="6" handle="1587543132" shortName="Pick Tone" vstParameterNumber="12" module="291249669" moduleParamId="0" RangeMaximum="1">
                     <patch-list>
                         <s>0.458336</s>
-                        <s repeat="127">0.5</s>
+                        <s>0.200002</s>
+                        <s>0.476163</s>
+                        <s>0.323473</s>
+                        <s>0.253237</s>
+                        <s>0.292086</s>
+                        <s>0.774783</s>
+                        <s>0.543494</s>
+                        <s>0.276131</s>
+                        <s>0.225234</s>
+                        <s>0.282953</s>
+                        <s>0.459482</s>
+                        <s>0.485411</s>
+                        <s>0.140729</s>
+                        <s>0.226367</s>
+                        <s>0.612929</s>
+                        <s>0.477489</s>
+                        <s>0.12693</s>
+                        <s>0.170262</s>
+                        <s>0.33229</s>
+                        <s>0.311859</s>
+                        <s repeat="107">0.5</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1655731425" shortName="Release Time" vstParameterNumber="7" module="302436437" moduleParamId="0" RangeMinimum="0.0099999998" RangeMaximum="3">
                     <patch-list>
                         <s>0.580301</s>
-                        <s repeat="127">0.3</s>
+                        <s>0.734127</s>
+                        <s>0.670491</s>
+                        <s>0.630924</s>
+                        <s>0.598043</s>
+                        <s>0.194399</s>
+                        <s>0.150249</s>
+                        <s>0.0326343</s>
+                        <s>0.0896925</s>
+                        <s>0.106978</s>
+                        <s>0.136208</s>
+                        <s>0.01</s>
+                        <s>0.0117163</s>
+                        <s>0.0333788</s>
+                        <s>0.01</s>
+                        <s>0.0232577</s>
+                        <s>0.320105</s>
+                        <s>1.89359</s>
+                        <s>2.94565</s>
+                        <s>0.473342</s>
+                        <s>0.598534</s>
+                        <s repeat="107">0.3</s>
                     </patch-list>
                 </param>
                 <param type="0" handle="1770998310" shortName="Fret Plucked Oscillator Series" vstParameterNumber="4" module="897405557" moduleParamId="0" MetaData="All,Odd,Even">
                     <patch-list>
-                        <s repeat="128">0</s>
+                        <s repeat="6">0</s>
+                        <s>2</s>
+                        <s repeat="4">0</s>
+                        <s>2</s>
+                        <s repeat="2">0</s>
+                        <s>2</s>
+                        <s repeat="3">0</s>
+                        <s repeat="2">2</s>
+                        <s repeat="108">0</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="1805413047" shortName="Beat Rate" vstParameterNumber="2" module="1159744657" moduleParamId="0" RangeMaximum="5">
                     <patch-list>
                         <s>0.89584</s>
-                        <s repeat="127">1</s>
+                        <s>0.316775</s>
+                        <s>0.26646</s>
+                        <s>3.10844</s>
+                        <s>0.27771</s>
+                        <s>4.00898</s>
+                        <s>0</s>
+                        <s>0.28843</s>
+                        <s>4.01921</s>
+                        <s>0.283645</s>
+                        <s>3.61878</s>
+                        <s>0</s>
+                        <s>0.173915</s>
+                        <s>3.84362</s>
+                        <s>0.325125</s>
+                        <s>0</s>
+                        <s>0.283135</s>
+                        <s>0.414735</s>
+                        <s>1.047</s>
+                        <s>0.71327</s>
+                        <s>3.65204</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="8" handle="1808329957" shortName="ReserveVoices" ignorePC="true" private="true" module="94852515" hostControl="22" RangeMaximum="128">
@@ -160,22 +442,88 @@
                         <s>3</s>
                     </patch-list>
                 </param>
+                <param type="6" handle="1997929588" shortName="Aftersound" vstParameterNumber="19" module="1657600465" moduleParamId="0" RangeMaximum="1">
+                    <patch-list>
+                        <s>0</s>
+                        <s>0.280823</s>
+                        <s>0.254585</s>
+                        <s>0.25833</s>
+                        <s>0.350127</s>
+                        <s>0.282594</s>
+                        <s>0.39036</s>
+                        <s>0.335986</s>
+                        <s>0.209361</s>
+                        <s>0.230418</s>
+                        <s>0.223353</s>
+                        <s>0.068626</s>
+                        <s>0.284318</s>
+                        <s>0.194424</s>
+                        <s>0.004222</s>
+                        <s>0.260513</s>
+                        <s>0.009285</s>
+                        <s>0.389575</s>
+                        <s>0.10567</s>
+                        <s>0.046515</s>
+                        <s>0.129507</s>
+                        <s repeat="107">0</s>
+                    </patch-list>
+                </param>
                 <param type="6" handle="2075546121" shortName="Decay Tilt" vstParameterNumber="0" module="1387860514" moduleParamId="0" RangeMaximum="2">
                     <patch-list>
                         <s>0.853984</s>
-                        <s repeat="127">1</s>
+                        <s>0.842744</s>
+                        <s>0.937448</s>
+                        <s>0.909728</s>
+                        <s>0.911404</s>
+                        <s>0.706332</s>
+                        <s>0</s>
+                        <s>0.785532</s>
+                        <s>0.745592</s>
+                        <s>0.438752</s>
+                        <s>0.673742</s>
+                        <s>0.02847</s>
+                        <s>0</s>
+                        <s>0.00953</s>
+                        <s>0.002406</s>
+                        <s>0.007358</s>
+                        <s>0.202442</s>
+                        <s>1.01347</s>
+                        <s>0.017948</s>
+                        <s>0</s>
+                        <s>0.501284</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
                 <param type="6" handle="2097328356" shortName="Spectrum Tilt" vstParameterNumber="8" module="421139433" moduleParamId="0" RangeMaximum="3">
                     <patch-list>
                         <s>0</s>
-                        <s repeat="127">1</s>
+                        <s>1.36542</s>
+                        <s>1.08017</s>
+                        <s>0.958281</s>
+                        <s>1.02119</s>
+                        <s>0.70983</s>
+                        <s>1.46113</s>
+                        <s>1.48387</s>
+                        <s>0.960627</s>
+                        <s>1.82496</s>
+                        <s>0.39105</s>
+                        <s>1.41557</s>
+                        <s>0.886521</s>
+                        <s>2.43506</s>
+                        <s>1.66383</s>
+                        <s>1.28373</s>
+                        <s>1.70689</s>
+                        <s>1.93603</s>
+                        <s>1.28753</s>
+                        <s>1.40482</s>
+                        <s>0.680301</s>
+                        <s repeat="107">1</s>
                     </patch-list>
                 </param>
             </Parameters>
         </PatchManager>
         <modules>
-            <module type="Container" handle="1753510702" PanelLocationZoom="1" StructLocationZoom="0.51199996" ViewOpenFlags="384" skin="default3">
+            <module type="Container" handle="1753510702" PanelLocationZoom="1" StructLocationZoom="1.9531249" ViewOpenFlags="384" skin="default3">
                 <plugs>
                     <plug name="MIDI In" datatype="2" idx="7"/>
                     <plug name="Signal Out" direction="1"/>
@@ -184,12 +532,24 @@
                 </plugs>
                 <structRect l="240" r="300" t="252" b="312"/>
                 <modules>
+                    <module type="SE Text Entry4" handle="903419049">
+                        <structRect l="4140" r="4248" t="3132" b="3264"/>
+                        <panelRect l="3888" r="3988" t="4048" b="4072"/>
+                    </module>
+                    <module type="SE List Entry4" handle="840371022">
+                        <structRect l="3960" r="4068" t="3108" b="3228"/>
+                        <panelRect l="3776" r="3876" t="4048" b="4074"/>
+                    </module>
+                    <module type="SE Patch Browser" handle="732585325">
+                        <structRect l="3744" r="3864" t="3108" b="3192"/>
+                        <panelRect l="0" r="0" t="0" b="0"/>
+                    </module>
                     <module type="SE Background Image" handle="356931408">
                         <plugs>
                             <plug default="C:\SE\FretPlucked\Guitar.jpeg"/>
                         </plugs>
                         <structRect l="3293" r="3881" t="4165" b="4579"/>
-                        <panelRect l="3760" r="4322" t="3712" b="4086"/>
+                        <panelRect l="3728" r="4290" t="3728" b="4102"/>
                     </module>
                     <module type="SE Fret Plucked Osc" handle="1590000411">
                         <plugs>
@@ -3004,6 +3364,285 @@
                         <PanelWndOffset cx="3844" cy="3843"/>
                         <panel_rect l="0" r="180" t="0" b="163"/>
                     </module>
+                    <module type="Container" handle="645790695" name="Aftersound" PanelLocationZoom="1" StructLocationZoom="1" ViewOpenFlags="256" m_locked="true" skin="default">
+                        <plugs>
+                            <plug default="1" idx="1"/>
+                            <plug default="1"/>
+                            <plug default="0"/>
+                            <plug default="0" idx="5"/>
+                            <plug default="2"/>
+                            <plug name="Output" direction="1"/>
+                            <plug direction="1"/>
+                        </plugs>
+                        <structRect l="3970" r="4078" t="3883" b="3974"/>
+                        <modules>
+                            <module type="SE Label" handle="1268526498">
+                                <plugs>
+                                    <plug default="Aftersound"/>
+                                    <plug default="heading 3"/>
+                                </plugs>
+                                <structRect l="572" r="680" t="276" b="436"/>
+                                <panelRect l="32" r="97" t="83" b="91"/>
+                            </module>
+                            <module type="SE: PatchMemSet" handle="905776015">
+                                <structRect l="1040" r="1112" t="640" b="676"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Add" handle="179156344">
+                                <structRect l="910" r="946" t="640" b="676"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Add" handle="662273336">
+                                <structRect l="780" r="816" t="640" b="676"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Multiply" handle="613184253">
+                                <plugs>
+                                    <plug default="0.01" idx="1"/>
+                                </plugs>
+                                <structRect l="1300" r="1336" t="540" b="576"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Multiply" handle="1369056483">
+                                <plugs>
+                                    <plug default="0.015625" idx="1"/>
+                                </plugs>
+                                <structRect l="1170" r="1206" t="540" b="576"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Multiply" handle="1317879149">
+                                <structRect l="1040" r="1076" t="540" b="576"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: MouseTarget" handle="747224370">
+                                <plugs>
+                                    <plug default="How much faster the higher harmonics die away" idx="10"/>
+                                </plugs>
+                                <structRect l="910" r="1006" t="540" b="677"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="161190666">
+                                <structRect l="1300" r="1396" t="440" b="512"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="147014745">
+                                <structRect l="1040" r="1136" t="440" b="512"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: Translation" handle="364997688">
+                                <plugs>
+                                    <plug default="1.5" idx="1"/>
+                                </plugs>
+                                <structRect l="910" r="970" t="440" b="476"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Add" handle="1487164861">
+                                <plugs>
+                                    <plug default="1.5" idx="1"/>
+                                </plugs>
+                                <structRect l="780" r="816" t="440" b="476"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Translation" handle="1714288713">
+                                <structRect l="1300" r="1360" t="340" b="376"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: CircleGeometry" handle="239556455">
+                                <plugs>
+                                    <plug default="7"/>
+                                </plugs>
+                                <structRect l="1170" r="1218" t="340" b="364"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="1883495709">
+                                <structRect l="910" r="1006" t="340" b="412"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: TicksGeometry" handle="845162362">
+                                <plugs>
+                                    <plug default="9"/>
+                                    <plug default="64"/>
+                                    <plug default="6"/>
+                                    <plug default="2"/>
+                                    <plug default="4"/>
+                                    <plug default="4"/>
+                                </plugs>
+                                <structRect l="780" r="852" t="340" b="424"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="2002630237">
+                                <structRect l="1170" r="1266" t="240" b="312"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: Multiline" handle="1422579318">
+                                <plugs>
+                                    <plug id="2" idx="2"/>
+                                    <plug id="3"/>
+                                </plugs>
+                                <structRect l="1040" r="1076" t="240" b="288"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Point" handle="17168978">
+                                <plugs>
+                                    <plug default="-32"/>
+                                </plugs>
+                                <structRect l="910" r="946" t="240" b="276"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Point" handle="2060530521">
+                                <structRect l="780" r="816" t="240" b="276"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Add" handle="2124550201">
+                                <plugs>
+                                    <plug default="-32" idx="1"/>
+                                </plugs>
+                                <structRect l="1300" r="1336" t="140" b="176"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Multiply" handle="895709158">
+                                <plugs>
+                                    <plug default="64" idx="1"/>
+                                </plugs>
+                                <structRect l="1170" r="1206" t="140" b="176"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="1064611045">
+                                <structRect l="910" r="1006" t="140" b="212"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: RenderGeometry" handle="1196619145">
+                                <structRect l="1300" r="1396" t="40" b="112"/>
+                                <panelRect l="24" r="105" t="40" b="72"/>
+                            </module>
+                            <module type="SE: Multiline" handle="1504492913">
+                                <plugs>
+                                    <plug id="2" idx="2"/>
+                                    <plug id="3"/>
+                                </plugs>
+                                <structRect l="1170" r="1206" t="40" b="88"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Point" handle="450417955">
+                                <plugs>
+                                    <plug default="32"/>
+                                </plugs>
+                                <structRect l="1040" r="1076" t="40" b="76"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: Point" handle="624271165">
+                                <plugs>
+                                    <plug default="-32"/>
+                                </plugs>
+                                <structRect l="910" r="946" t="40" b="76"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: PatchMemGet" handle="1657600465">
+                                <structRect l="780" r="852" t="40" b="100"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="FloatToVolts" handle="1491483903">
+                                <structRect l="176" r="236" t="264" b="300"/>
+                            </module>
+                            <module type="IO Mod" handle="1476182776">
+                                <plugs>
+                                    <plug name="Output" tiedtomod="645790695" tiedtopin="7"/>
+                                    <plug direction="1"/>
+                                </plugs>
+                                <structRect l="296" r="344" t="288" b="312"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="220715372" name="Track Rim">
+                                <plugs>
+                                    <plug default="Track Rim"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="40" b="52"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="814378888" name="Track Groove">
+                                <plugs>
+                                    <plug default="Track Groove"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="100" b="112"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="1772282480" name="Fill">
+                                <plugs>
+                                    <plug default="Fill"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="160" b="172"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="568019465" name="Ticks">
+                                <plugs>
+                                    <plug default="Ticks"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="220" b="232"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="1520360459" name="Shadow">
+                                <plugs>
+                                    <plug default="Shadow"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="280" b="292"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                            <module type="SE: UseStyle" handle="1920552647" name="Thumb">
+                                <plugs>
+                                    <plug default="Thumb"/>
+                                </plugs>
+                                <structRect l="-200" r="-164" t="340" b="352"/>
+                                <panelRect l="0" r="0" t="0" b="0"/>
+                            </module>
+                        </modules>
+                        <lines>
+                            <line type="Line" handle="1226819414" lineType="1" fMod="1491483903" tMod="1476182776" fPlg="2"/>
+                            <line type="Line" handle="1571156419" lineType="1" fMod="624271165" tMod="1504492913" fPlg="2" tPlg="1"/>
+                            <line type="Line" handle="1013918675" lineType="1" fMod="450417955" tMod="1504492913" fPlg="2" tPlg="2"/>
+                            <line type="Line" handle="501147400" lineType="1" fMod="1504492913" tMod="1196619145"/>
+                            <line type="Line" handle="1352391417" lineType="1" fMod="220715372" tMod="1196619145" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="992476662" lineType="1" fMod="1504492913" tMod="1064611045"/>
+                            <line type="Line" handle="1317395903" lineType="1" fMod="814378888" tMod="1064611045" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="499989440" lineType="1" fMod="1657600465" tMod="895709158" fPlg="4"/>
+                            <line type="Line" handle="361319009" lineType="1" fMod="895709158" tMod="2124550201" fPlg="2"/>
+                            <line type="Line" handle="1683272725" lineType="1" fMod="2124550201" tMod="2060530521" fPlg="2"/>
+                            <line type="Line" handle="95812715" lineType="1" fMod="17168978" tMod="1422579318" fPlg="2" tPlg="1"/>
+                            <line type="Line" handle="882638943" lineType="1" fMod="2060530521" tMod="1422579318" fPlg="2" tPlg="2"/>
+                            <line type="Line" handle="2016866266" lineType="1" fMod="1422579318" tMod="2002630237"/>
+                            <line type="Line" handle="1291999124" lineType="1" fMod="1772282480" tMod="2002630237" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="1585167218" lineType="1" fMod="845162362" tMod="1883495709" fPlg="6"/>
+                            <line type="Line" handle="200512630" lineType="1" fMod="568019465" tMod="1883495709" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="1349674763" lineType="1" fMod="2124550201" tMod="1714288713" fPlg="2"/>
+                            <line type="Line" handle="180567455" lineType="1" fMod="2124550201" tMod="1487164861" fPlg="2"/>
+                            <line type="Line" handle="1968674205" lineType="1" fMod="1487164861" tMod="364997688" fPlg="2"/>
+                            <line type="Line" handle="1523784691" lineType="1" fMod="239556455" tMod="147014745" fPlg="1"/>
+                            <line type="Line" handle="1223055358" lineType="1" fMod="1520360459" tMod="147014745" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="2094529461" lineType="1" fMod="364997688" tMod="147014745" fPlg="2" tPlg="3"/>
+                            <line type="Line" handle="1752385150" lineType="1" fMod="239556455" tMod="161190666" fPlg="1"/>
+                            <line type="Line" handle="739687990" lineType="1" fMod="1920552647" tMod="161190666" fPlg="1" tPlg="1"/>
+                            <line type="Line" handle="1973341921" lineType="1" fMod="1714288713" tMod="161190666" fPlg="2" tPlg="3"/>
+                            <line type="Line" handle="998173583" lineType="1" fMod="747224370" tMod="1317879149" fPlg="1"/>
+                            <line type="Line" handle="606830357" lineType="1" fMod="747224370" tMod="1317879149" fPlg="7" tPlg="1"/>
+                            <line type="Line" handle="1659068334" lineType="1" fMod="1317879149" tMod="1369056483" fPlg="2"/>
+                            <line type="Line" handle="13706360" lineType="1" fMod="747224370" tMod="613184253" fPlg="9"/>
+                            <line type="Line" handle="1312042144" lineType="1" fMod="1369056483" tMod="662273336" fPlg="2"/>
+                            <line type="Line" handle="1449503749" lineType="1" fMod="613184253" tMod="662273336" fPlg="2" tPlg="1"/>
+                            <line type="Line" handle="1615630379" lineType="1" fMod="1657600465" tMod="179156344" fPlg="4"/>
+                            <line type="Line" handle="1117697400" lineType="1" fMod="662273336" tMod="179156344" fPlg="2" tPlg="1"/>
+                            <line type="Line" handle="1521445817" lineType="1" fMod="1657600465" tMod="905776015" fPlg="3"/>
+                            <line type="Line" handle="1772374591" lineType="1" fMod="179156344" tMod="905776015" fPlg="2" tPlg="1"/>
+                            <line type="Line" handle="1148335245" lineType="1" fMod="747224370" tMod="905776015" fPlg="1" tPlg="2"/>
+                            <line type="Line" handle="1135563100" lineType="1" fMod="1657600465" tMod="1491483903" fPlg="8" tPlg="1"/>
+                        </lines>
+                        <PanelLocationCenter x="99" y="90.5"/>
+                        <StructLocationCenter x="372" y="267.5"/>
+                        <PanelWndPosition l="3868" r="3949" t="3883" b="3934"/>
+                        <PanelLocation l="0" r="500" t="0" b="500"/>
+                        <StructLocation l="0" r="500" t="0" b="500"/>
+                        <PanelScroll x="-151" y="-159"/>
+                        <StructScroll x="122" y="17"/>
+                        <PanelWndOffset cx="3844" cy="3843"/>
+                        <panel_rect l="0" r="180" t="0" b="163"/>
+                    </module>
                     <module type="Container" handle="221724783" name="Decay Time" PanelLocationZoom="1" StructLocationZoom="1" ViewOpenFlags="256" m_locked="true" skin="default">
                         <plugs>
                             <plug default="1" idx="1"/>
@@ -5102,6 +5741,7 @@
                     <line type="Line" handle="885964837" lineType="1" fMod="1315501955" tMod="1590000411" fPlg="7" tPlg="7"/>
                     <line type="Line" handle="1419300469" lineType="1" fMod="221724783" tMod="1590000411" fPlg="7" tPlg="8"/>
                     <line type="Line" handle="2029632505" lineType="1" fMod="2132223300" tMod="1590000411" fPlg="7" tPlg="9"/>
+                    <line type="Line" handle="1418866606" lineType="1" fMod="645790695" tMod="1590000411" fPlg="7" tPlg="24"/>
                     <line type="Line" handle="1762074987" lineType="1" fMod="473953709" tMod="1590000411" fPlg="7" tPlg="11"/>
                     <line type="Line" handle="2039189068" lineType="1" fMod="2059312830" tMod="1590000411" fPlg="7" tPlg="10"/>
                     <line type="Line" handle="1543325712" lineType="1" fMod="912725776" tMod="1590000411" fPlg="7" tPlg="12"/>
@@ -5121,14 +5761,19 @@
                     <line type="Line" handle="1251114595" lineType="1" fMod="607003780" tMod="838133548" fPlg="4" tPlg="1"/>
                     <line type="Line" handle="1492048604" lineType="1" fMod="1658282196" tMod="1935030876" fPlg="4" tPlg="1"/>
                     <line type="Line" handle="1197686184" lineType="1" fMod="278119235" tMod="618720880" fPlg="4" tPlg="1"/>
+                    <line type="Line" handle="1730994779" lineType="1" fMod="732585325" tMod="840371022" fPlg="4"/>
+                    <line type="Line" handle="1105680368" lineType="1" fMod="732585325" tMod="840371022" fPlg="5" tPlg="1"/>
+                    <line type="Line" handle="1751584435" lineType="1" fMod="732585325" tMod="840371022" fPlg="6" tPlg="7"/>
+                    <line type="Line" handle="836794832" lineType="1" fMod="732585325" tMod="840371022" fPlg="7" tPlg="6"/>
+                    <line type="Line" handle="2137978297" lineType="1" fMod="732585325" tMod="903419049" fPlg="10"/>
                 </lines>
                 <PanelLocationCenter x="3984" y="3984"/>
-                <StructLocationCenter x="4409.2383" y="3858.5713"/>
+                <StructLocationCenter x="3959.5718" y="3311.6572"/>
                 <PanelWndPosition l="0" r="0" t="0" b="0"/>
                 <PanelLocation l="0" r="500" t="0" b="500"/>
                 <StructLocation l="0" r="500" t="0" b="500"/>
                 <PanelScroll x="3734" y="3734"/>
-                <StructScroll x="4159" y="3608"/>
+                <StructScroll x="3709" y="3061"/>
                 <PanelWndOffset cx="-99999" cy="-99999"/>
                 <panel_rect l="3732" r="4212" t="3732" b="4212"/>
             </module>
@@ -5256,6 +5901,7 @@
                 <Pin name="Body" datatype="float"/>
                 <Pin name="Stiffness" datatype="float"/>
                 <Pin name="Envelope Data" datatype="blob" direction="out" private="true" parameterId="0"/>
+                <Pin name="Aftersound" datatype="float"/>
             </Audio>
             <GUI graphicsApi="GmpiGui">
                 <Pin name="Envelope Data" datatype="blob" private="true" parameterId="0"/>
@@ -5319,6 +5965,25 @@
                 <Pin name="Disable Bender" datatype="bool" isMinimised="true"/>
             </Audio>
         </Plugin>
+        <Plugin id="SE Patch Browser" name="Preset Browser" flags="384" category="MIDI" helpUrl="http://synthedit.com/downloads/preview#presets">
+            <GUI>
+                <Pin name="Preset" datatype="int" private="true" hostConnect="Program"/>
+                <Pin name="PresetNamesList" datatype="string" private="true" hostConnect="ProgramNamesList"/>
+                <Pin name="PresetCommand" datatype="int" private="true" hostConnect="PatchCommands"/>
+                <Pin name="PresetCommandList" datatype="string" private="true" hostConnect="PatchCommands" parameterField="EnumList"/>
+                <Pin name="Preset" datatype="int" direction="out"/>
+                <Pin name="Preset Names List" datatype="string" direction="out"/>
+                <Pin name="PresetCommand" datatype="int" direction="out"/>
+                <Pin name="PresetCommands List" datatype="string" direction="out"/>
+                <Pin name="PresetCategoryList" datatype="string" private="true" hostConnect="ProgramCategoriesList"/>
+                <Pin name="PresetName" datatype="string" private="true" hostConnect="ProgramName"/>
+                <Pin name="Preset Name" datatype="string" direction="out"/>
+                <Pin name="PresetCategory" datatype="string" private="true" hostConnect="ProgramCategory"/>
+                <Pin name="Preset Category" datatype="string" direction="out"/>
+                <Pin name="PresetModified" datatype="bool" private="true" hostConnect="Presets/ProgramModified"/>
+                <Pin name="Modified" datatype="bool" direction="out"/>
+            </GUI>
+        </Plugin>
         <Plugin id="SE Polyphony Control2" name="Polyphony Control" flags="384" category="MIDI" helpUrl="synthedit.chm::/mdl_sdk3/PolyphonyControl.htm">
             <GUI>
                 <Pin name="Host Polyphony" datatype="int" private="true" hostConnect="Polyphony"/>
@@ -5345,6 +6010,20 @@
                 <Pin name="Item List" datatype="string" direction="out"/>
                 <Pin name="Voice Refresh" datatype="int" direction="out"/>
                 <Pin name="Item List" datatype="string" direction="out"/>
+            </GUI>
+        </Plugin>
+        <Plugin id="SE Text Entry4" name="Text Entry4" flags="384" category="Sub-Controls">
+            <GUI graphicsApi="GmpiGui">
+                <Pin name="Text" datatype="string"/>
+                <Pin name="Style" datatype="string" default="normal"/>
+                <Pin name="Multiline" datatype="bool"/>
+                <Pin name="Writeable" datatype="bool" default="1"/>
+                <Pin name="Greyed" datatype="bool"/>
+                <Pin name="Hint" datatype="string"/>
+                <Pin name="Menu Items" datatype="string"/>
+                <Pin name="Menu Selection" datatype="int"/>
+                <Pin name="Mouse Down" datatype="bool" direction="out" private="true"/>
+                <Pin name="Mouse Down" datatype="bool"/>
             </GUI>
         </Plugin>
         <Plugin id="SE: Add" name="Add" flags="384" category="Experimental/Cadmium">

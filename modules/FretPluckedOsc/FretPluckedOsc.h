@@ -99,6 +99,7 @@ private:
 	gmpi::FloatInPin pinBody;
 	gmpi::FloatInPin pinStiffness;
 	gmpi::BlobOutPin pinEnvelopeData; // the current Params, for the GUI's envelope display.
+	gmpi::FloatInPin pinAftersound;
 };
 
 template<bool pitchStreaming>

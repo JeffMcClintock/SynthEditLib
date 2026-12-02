@@ -16,6 +16,7 @@ cache and the offline-render path follow `WavetableOsc`; note-on sample selectio
 | Spectrum Tilt | float | Initial level `(n/lowest)^-tilt`. |
 | Decay Time | s | T60 of the lowest partial. |
 | Decay Tilt | float | T60 of partial n: `DecayTime / (n/lowest)^tilt`, so higher harmonics die faster. |
+| Aftersound | float | 0..1: share of every partial that ignores the tilt and decays at `DecayTime`. A struck piano string drops fast then settles onto a slow shared tail; this is that tail's level, 0 = single-stage decay. |
 | Beat Rate | Hz | Beats per second of a partial at 440 Hz. Each partial beats in proportion to its own frequency, so higher harmonics and higher notes beat faster, times a fixed per-harmonic factor of 0.75..1.25 so no two harmonics share a rate. Takes Detune's old pin slot. |
 | Beating | 0..1 | Level of each partial's twin, up to 0.8 of the partial at 1, so a beat dips by about 19 dB but never cancels. Takes Detune Pattern's old pin slot. |
 | Release Time | s | T60 of the release fade. Playback-only, no re-bake. |
