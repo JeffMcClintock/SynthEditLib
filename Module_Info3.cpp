@@ -194,7 +194,9 @@ Module_Info3::Module_Info3( const std::wstring& file_and_dir, const std::wstring
 void Module_Info3::ScanXml(tinyxml2::XMLElement* pluginE)
 {
 #ifdef _WIN32
-	macSemBundlePath = Utf8ToWstring(pluginE->Attribute("macSemBundlePath"));
+	// Only the module cache has this attribute. A module's own XML doesn't, and must not wipe the path the scanner set.
+	if (const auto cachedMacPath = pluginE->Attribute("macSemBundlePath"); cachedMacPath)
+		macSemBundlePath = Utf8ToWstring(cachedMacPath);
 #endif
 
 	Module_Info3_base::ScanXml(pluginE);

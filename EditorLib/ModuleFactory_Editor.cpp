@@ -564,6 +564,7 @@ void ScanPluginBinary(
 	  PluginHolder& holder
 	, const std::wstring& group_name
 	, bool isShellPlugin
+	, const std::filesystem::path& macBundlePath = {} // Windows: the universal bundle this binary came from.
 )
 {
 	const auto binary_path = holder.getPluginPath();
@@ -628,7 +629,7 @@ void ScanPluginBinary(
 					return;
 				}
 #ifdef _WIN32
-				RegisterExternalPluginsXml(&doc2, binary_path, {}, group_name, isShellPlugin);
+				RegisterExternalPluginsXml(&doc2, binary_path, macBundlePath, group_name, isShellPlugin);
 #else
 				RegisterExternalPluginsXml(&doc2, {}, binary_path, group_name, isShellPlugin);
 #endif
@@ -857,7 +858,8 @@ void ScanBundle(const std::wstring& group_name, const std::filesystem::path& bun
 		return;
 	}
 
-	ScanPluginBinary(holder, group_name, isShellPlugin);
+	// Pass the bundle on, so a module with no XML file is still known to have a macOS build.
+	ScanPluginBinary(holder, group_name, isShellPlugin, isShellPlugin ? std::filesystem::path{} : macBundlePath);
 }
 #endif // SE_NO_EXTERNAL_MODULES
 
