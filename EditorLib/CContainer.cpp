@@ -2042,6 +2042,71 @@ void CContainer::OnEditToPrefab()
 	);
 }
 
+// Selects the modules that only make a selected module's look: its Style, the Style's brushes and their stops,
+// a Text's Font. One that something outside the selection also uses is left where it is.
+void CContainer::selectLookModules()
+{
+	const auto makesLook = [](IPlug* pin)
+		{
+			if (pin->GetDirection() != DR_IN || (pin->getDatatype() != DT_OBJECT && pin->getDatatype() != DT_STRUCT))
+				return false;
+
+			const auto objectClass = pin->getClassName();
+			return objectClass == "style" || objectClass == "font" || objectClass == "brush" || objectClass == "gradientstop";
+		};
+
+	const auto usedOutsideSelection = [](CUG* module)
+		{
+			for (auto pin : module->Plugs)
+			{
+				if (pin->GetDirection() != DR_OUT)
+					continue;
+
+				for (auto line : pin->Connectors())
+				{
+					auto user = line->FromPlug == pin ? line->ToPlug : line->FromPlug;
+					if (!user->UG()->GetSelected())
+						return true;
+				}
+			}
+			return false;
+		};
+
+	// until no more are found: a Style brings its brushes, a gradient its stops.
+	for (bool found = true; found;)
+	{
+		std::vector<CUG*> sources;
+
+		for (auto vo : BaseList)
+		{
+			auto module = dynamic_cast<CUG*>(vo);
+			if (!module || !module->GetSelected())
+				continue;
+
+			for (auto pin : module->Plugs)
+			{
+				if (!makesLook(pin))
+					continue;
+
+				for (auto line : pin->Connectors())
+				{
+					auto source = (line->FromPlug == pin ? line->ToPlug : line->FromPlug)->UG();
+					if (source->GetSelected() || dynamic_cast<CContainer*>(source) || (source->GetFlags() & CF_IO_MOD) != 0)
+						continue;
+
+					if (!usedOutsideSelection(source))
+						sources.push_back(source);
+				}
+			}
+		}
+
+		for (auto source : sources)
+			source->SetSelected(true);
+
+		found = !sources.empty();
+	}
+}
+
 // Containerize (Containerise) Selection.
 CContainer* CContainer::OnEditContain(int fromView)
 {
@@ -2049,6 +2114,10 @@ CContainer* CContainer::OnEditContain(int fromView)
 
 	// prevent crash in properties pane as module is removed.
 	Document()->Application()->NotifyFast(OM_SHOW_PROPERTIES, nullptr);
+
+	// a group made on the panel takes what its contents are drawn with.
+	if (fromView == CF_PANEL_VIEW)
+		selectLookModules();
 
 	gmpi::drawing::RectL r{};  // calc position of new container
 	gmpi::drawing::RectL panelBounds{}; // what the selection covers on the panel

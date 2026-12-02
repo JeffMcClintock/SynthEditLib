@@ -158,6 +158,7 @@ public:
 	float GetZoom(int view_type) const;
 	void OpenViews();
 	CContainer* OnEditContain(int fromView = CF_STRUCTURE_VIEW); // from CF_PANEL_VIEW: the new container shows on the panel
+	void selectLookModules(); // the Style, brushes and Font the selection is drawn with
 	void OnEditToPrefab();
 	void OnEditUnContain();
 	void GetSelection(DO_LIST& p_list);
