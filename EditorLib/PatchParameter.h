@@ -189,6 +189,12 @@ public:
 	}
 	void setIgnoreProgramChange(bool value);
 	void onSetIgnoreProgramChange();
+
+	// changing this field discards data that changing it back won't restore.
+	bool changeDiscardsData(ParameterFieldType field) const
+	{
+		return field == FT_IGNORE_PROGRAM_CHANGE; // turning it on drops the other patches' values
+	}
 	bool is_stateful() const
 	{
 		return (bool) isStateful;
@@ -319,6 +325,15 @@ public:
 
 	bool vst_inhibit_send_automation = false; // value set from VST host (so don't send it back via setparameterautomated. kicks Cubase out of automation record mode)
 
+	// the patch a value is read from and set in.
+	int EffectivePatch()
+	{
+		if( ignoreProgramChange() )
+			return 0;
+		else
+			return m_patch_mgr->GetProgram();
+	}
+
 	// WPF notification.
 private:
 	std::vector<IPluginGui*> watchers;
@@ -330,13 +345,6 @@ protected:
 	virtual void SetValueRaw(ParameterFieldType field, const void* data, int size, int voice = 0, int patch = -1);
 
 	void clearPatchMemory();
-	int EffectivePatch()
-	{
-		if( ignoreProgramChange() )
-			return 0;
-		else
-			return m_patch_mgr->GetProgram();
-	}
 	void OnPopupParameterMenu( int choice );
 	gmpi::hosting::IWriteableQue* MessageQueToDsp();
 	void UpdateDspControllerId();

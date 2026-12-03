@@ -215,7 +215,7 @@ public:
 
 	// Persist 'settings' to disk. Concrete apps (SynthEditApp / SynthEditAppCl) override
 	// with a platform-specific writer; the base no-op lets cross-platform code (e.g. the
-	// EditorLib PropertiesBrowser) request a save through the base pointer.
+	// EditorLib PropertiesBrowserView) request a save through the base pointer.
 	virtual void SaveSettings() {}
 
 	bool IsRegisteredVersion() override;												 // used by save as vst to enable extra features

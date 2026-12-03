@@ -288,7 +288,8 @@ class MfcDocPresenter : public MfcDocPresenterBase, public se_sdk::TimerClient
 	std::function<void(class CContainer*)> onContainerClosing;
 
 public:
-	MfcDocPresenter(class CContainer* pcontainer, int view_flag, std::function<void(class CContainer*)> onContainerClosing_ = nullptr);
+	// selectsView: it becomes the document's selected view. Not so for a view nobody sees (a thumbnail).
+	MfcDocPresenter(class CContainer* pcontainer, int view_flag, std::function<void(class CContainer*)> onContainerClosing_ = nullptr, bool selectsView = true);
 
 	~MfcDocPresenter()
 	{

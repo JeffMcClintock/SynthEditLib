@@ -96,6 +96,9 @@ void PatchParameter_base::initStates()
 			}
 
 			onSetIgnoreProgramChange();
+
+			if (m_patch_mgr)
+				UpdateGui(FT_IGNORE_PROGRAM_CHANGE);
 		});
 }
 
@@ -1249,8 +1252,7 @@ void PatchParameter_base::SetValueRaw(ParameterFieldType field, const void* data
 
 	case FT_IGNORE_PROGRAM_CHANGE:
 		// m_ignore_program_change = RawToValue<bool>(data, size);
-		setIgnoreProgramChange( RawToValue<bool>(data, size) );
-		UpdateGui(field);
+		setIgnoreProgramChange( RawToValue<bool>(data, size) ); // its observer updates the GUI
 		notifiedPatchManager = true;
 		break;
 

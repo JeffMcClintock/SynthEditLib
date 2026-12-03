@@ -125,6 +125,18 @@ void CSynthEditDocBase::SyncTitle()
 	Application()->NotifyFast(OM_DOC_TITLE_CHANGED);
 }
 
+void CSynthEditDocBase::setSelectedView(int32_t containerHandle, int32_t view_flag)
+{
+	if (SelectedViewHandle == containerHandle && SelectedViewType == view_flag)
+		return;
+
+	SelectedViewHandle = containerHandle;
+	SelectedViewType = view_flag;
+
+	if (auto* app = Application())
+		app->NotifyFast(OM_SELECTED_VIEW_CHANGED);
+}
+
 std::wstring CSynthEditDocBase::getTitle()
 {
 	std::filesystem::path p(pathName);

@@ -66,11 +66,8 @@ public:
 	virtual void setPathName(const std::wstring& p_path_name) = 0;
 	CContainer* GetFirstContainer();
 	virtual void OpenView(class CContainer* p_object, int view_flag);// , const std::wstring& p_title, int p_window_icon = -1);
-	void setSelectedView(int32_t containerHandle, int32_t view_flag)
-	{
-		SelectedViewHandle = containerHandle;
-		SelectedViewType = view_flag;
-	}
+	// the view in front. A change is announced: OM_SELECTED_VIEW_CHANGED.
+	void setSelectedView(int32_t containerHandle, int32_t view_flag);
 	int GetVersion();
 	void SetOpenComment(std::wstring c);
 	std::wstring GetOpenComment();

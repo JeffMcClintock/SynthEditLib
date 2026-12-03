@@ -65,7 +65,7 @@
 #include "it_plug_destinations.h"
 #include <regex> 
 #include "../se_sdk3_hosting/GuiPatchAutomator3.h"
-#include "PropertiesBrowser.h"   // PropertiesViewModel -- see ~CPatchManager()
+#include "PropertiesBrowserViewModel.h"   // PropertiesBrowserViewModel -- see ~CPatchManager()
 
 using namespace std;
 
@@ -90,7 +90,7 @@ CPatchManager::~CPatchManager()
 	//
 	// Measured 2026-08-25: TIDE-Rack-2026-08-25-165939.ips, EXC_BAD_ACCESS in
 	// PmParameterIterator::First(). The container owning this patch manager
-	// was deleted while its properties were showing; PropertiesViewModel::
+	// was deleted while its properties were showing; PropertiesBrowserViewModel::
 	// currentPatchManager still pointed here, and the next repaint
 	// dereferenced it.
 	//
@@ -106,7 +106,7 @@ CPatchManager::~CPatchManager()
 	// than assumed to be the same bug.
 	for (auto g : m_guis2)
 	{
-		if (auto* props = dynamic_cast<PropertiesViewModel*>(g); props && props->currentPatchManager == this)
+		if (auto* props = dynamic_cast<PropertiesBrowserViewModel*>(g); props && props->currentPatchManager == this)
 		{
 			props->currentModule = nullptr;
 			props->currentPatchManager = nullptr;

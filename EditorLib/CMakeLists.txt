@@ -155,12 +155,18 @@ add_library(EditorLib STATIC
     ${SYNTHEDITLIB_DIR}/EditorLib/BrowserFontSize.h
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleBrowser.cpp
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleBrowser.h
-    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowser.cpp
-    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowser.h
+    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowserView.cpp
+    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowserView.h
+    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowserViewModel.cpp
+    ${SYNTHEDITLIB_DIR}/EditorLib/PropertiesBrowserViewModel.h
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleDragAndDropManager.cpp
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleDragAndDropManager.h
+    ${SYNTHEDITLIB_DIR}/EditorLib/ModuleEdit.cpp
+    ${SYNTHEDITLIB_DIR}/EditorLib/ModuleEdit.h
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleFactory_Editor.cpp
     ${SYNTHEDITLIB_DIR}/EditorLib/ModuleFactory_Editor.h
+    ${SYNTHEDITLIB_DIR}/EditorLib/ParameterEdit.cpp
+    ${SYNTHEDITLIB_DIR}/EditorLib/ParameterEdit.h
     ${SYNTHEDITLIB_DIR}/EditorLib/PatchManager.cpp
     ${SYNTHEDITLIB_DIR}/EditorLib/PatchManager.h
     ${SYNTHEDITLIB_DIR}/EditorLib/PatchParameter.cpp

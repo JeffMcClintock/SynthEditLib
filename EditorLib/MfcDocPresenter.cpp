@@ -31,12 +31,13 @@
 #include "ModuleDragAndDropManager.h"
 #include "Dialogs_editor.h"   // BACKLOG S3g: AppHasModuleEditorDialogs()
 
-MfcDocPresenter::MfcDocPresenter(class CContainer* pcontainer, int view_flag, std::function<void(class CContainer*)> onContainerClosing_) : MfcDocPresenterBase(pcontainer)
+MfcDocPresenter::MfcDocPresenter(class CContainer* pcontainer, int view_flag, std::function<void(class CContainer*)> onContainerClosing_, bool selectsView) : MfcDocPresenterBase(pcontainer)
 , viewDirty(true)
 , viewType(view_flag)
 , onContainerClosing(onContainerClosing_)
 {
-	pcontainer->Document()->setSelectedView(pcontainer->Handle(), view_flag);
+	if (selectsView)
+		pcontainer->Document()->setSelectedView(pcontainer->Handle(), view_flag);
 }
 
 void MfcDocPresenter::ObjectClicked(int handle, int heldKeys)
