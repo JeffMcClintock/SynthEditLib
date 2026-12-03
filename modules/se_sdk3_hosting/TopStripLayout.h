@@ -138,6 +138,7 @@ struct TopStripLayout :
     float minFillExtent = 0.0f;
     gmpi::drawing::Rect bounds{};
     child* capturedChild{}; // routes move/up to the child that took the down
+    child* hoveredChild{};  // the child the last move went to, told when the pointer leaves it
 
     ~TopStripLayout()
     {
@@ -286,7 +287,21 @@ struct TopStripLayout :
     }
     static gmpi::drawing::Point toLocal(child* ch, gmpi::drawing::Point p) { return { p.x - ch->pos.left, p.y - ch->pos.top }; }
 
-    gmpi::ReturnCode setHover(bool) override { return gmpi::ReturnCode::Ok; }
+    void setHoveredChild(child* ch)
+    {
+        if (ch == hoveredChild)
+            return;
+        if (hoveredChild && hoveredChild->editor)
+            hoveredChild->editor->setHover(false);
+        hoveredChild = ch;
+    }
+
+    gmpi::ReturnCode setHover(bool isMouseOverMe) override
+    {
+        if (!isMouseOverMe)
+            setHoveredChild(nullptr);
+        return gmpi::ReturnCode::Ok;
+    }
 
     gmpi::ReturnCode hitTest(gmpi::drawing::Point p, int32_t flags) override
     {
@@ -317,6 +332,7 @@ struct TopStripLayout :
             if (inputHost) inputHost->getCapture(held);
             ch = held ? &bottomChild : childAt(p);
         }
+        setHoveredChild(ch);
         return (ch && ch->editor) ? ch->editor->onPointerMove(toLocal(ch, p), flags) : gmpi::ReturnCode::Unhandled;
     }
     gmpi::ReturnCode onPointerUp(gmpi::drawing::Point p, int32_t flags) override

@@ -299,7 +299,9 @@ namespace SE2
 			return gmpi::ReturnCode::Ok;
 		}
 
-		if (!overDrawingTools(point))
+		const bool overBar = overDrawingTools(point);
+		showHandCursor(handTool && !overBar); // over the bar, the arrow picks a tool
+		if (!overBar)
 		{
 			setHoveredTool(-1);
 			if (handTool && !isPanning)
@@ -343,9 +345,22 @@ namespace SE2
 	gmpi::ReturnCode ContainerViewPanel::setHover(bool isMouseOverMe)
 	{
 		if (!isMouseOverMe)
+		{
 			setHoveredTool(-1);
+			showHandCursor(false);
+		}
 
 		return TopView::setHover(isMouseOverMe);
+	}
+
+	void ContainerViewPanel::showHandCursor(bool show)
+	{
+		if (show == handCursor)
+			return;
+
+		handCursor = show;
+		if (onHandCursor)
+			onHandCursor(show);
 	}
 
 	gmpi::ReturnCode ContainerViewPanel::getToolTip(gmpi::drawing::Point point, gmpi::api::IString* returnString)
@@ -370,6 +385,7 @@ namespace SE2
 		{
 			hoveredTool = -1;
 			handTool = false; // no bar to turn it off with
+			showHandCursor(false);
 		}
 
 		ViewBase::Refresh(context, guiObjectMap);

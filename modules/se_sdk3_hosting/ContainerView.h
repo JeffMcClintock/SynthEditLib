@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <memory>
+#include <functional>
 #include "ViewBase.h"
 #include "../se_sdk3_hosting/GraphicsRedrawClient.h"
 
@@ -25,6 +26,7 @@ namespace SE2
 		bool drawingToolsEnabled = false;
 		bool drawingToolsShown() const { return drawingToolsEnabled && presenterShowsDrawingTools; }
 		std::vector<gmpi::drawing::Rect> drawingToolRects() const; // each tool's button in window coords, left to right
+		std::function<void(bool)> onHandCursor; // the host shows a hand cursor while the last call said true
 
 		int getViewType() override
 		{
@@ -46,6 +48,7 @@ namespace SE2
 		bool presenterShowsDrawingTools = false; // as of the last Refresh
 		int hoveredTool = -1;
 		int pressedTool = -1;
+		bool handCursor = false; // as last sent to onHandCursor
 
 		gmpi::drawing::Rect drawingToolsRect() const; // the bar
 		int drawingToolAt(gmpi::drawing::Point point) const;
@@ -54,5 +57,6 @@ namespace SE2
 		void setHoveredTool(int tool);
 		void renderDrawingTools(gmpi::drawing::Graphics& g);
 		void useDrawingTool(int tool);
+		void showHandCursor(bool show);
 	};
 }
