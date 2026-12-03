@@ -340,6 +340,8 @@ bool isIteratingChildren = false;
 		// button-down so each move pans by the total drag delta — drift-free even though
 		// centerPos (and thus the view transform) updates live during the drag.
 		bool isPanning = false;
+		int32_t panButton = 0;                // the button holding the pan
+		bool handTool = false;                // the panel's Hand tool: the left button pans too
 		gmpi::drawing::Point panRefMouse{};   // absolute (panel) coords at pan start
 		gmpi::drawing::Point panRefCenter{};  // centerPos (document coords) at pan start
 

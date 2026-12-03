@@ -19,8 +19,9 @@ namespace SE2
 		{
 		}
 
-		// Drawing tools floating over the bottom centre, as in Figma: each adds a module in the middle of the view and
-		// starts editing it. The host opts in (the editor's window); screenshots leave them out.
+		// Drawing tools floating over the bottom centre, as in Figma: Move and Hand pick what a left-drag does, the
+		// others add a module in the middle of the view and start editing it. The host opts in (the editor's window);
+		// screenshots leave them out.
 		bool drawingToolsEnabled = false;
 		bool drawingToolsShown() const { return drawingToolsEnabled && presenterShowsDrawingTools; }
 		std::vector<gmpi::drawing::Rect> drawingToolRects() const; // each tool's button in window coords, left to right

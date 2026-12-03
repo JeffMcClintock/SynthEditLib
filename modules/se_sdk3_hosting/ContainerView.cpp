@@ -78,19 +78,77 @@ namespace
 		g.fillGeometry(glyph, brush);
 	}
 
+	// a pointer arrow.
+	void drawMoveIcon(Graphics& g, const SolidColorBrush& brush)
+	{
+		const Point outline[] =
+		{
+			{ 8.0f, 4.0f }, { 8.0f, 18.6f }, { 11.3f, 15.5f }, { 13.5f, 20.3f }, { 15.6f, 19.4f }, { 13.4f, 14.6f }, { 18.0f, 14.6f },
+		};
+
+		auto arrow = g.getFactory().createPathGeometry();
+		{
+			auto sink = arrow.open();
+			sink.beginFigure(outline[0]);
+			sink.addLines({ outline + 1, std::size(outline) - 1 });
+			sink.endFigure(FigureEnd::Closed);
+			sink.close();
+		}
+		g.drawGeometry(arrow, brush, 1.0f);
+	}
+
+	// an open hand, fingers up, thumb out to the left.
+	void drawHandIcon(Graphics& g, const SolidColorBrush& brush)
+	{
+		constexpr float knuckles = 12.0f;
+		const Size tip{ 1.25f, 1.25f };
+		const auto over = [&](GeometrySink& sink, Point to) { sink.addArc({ to, tip, 0.0f, SweepDirection::Clockwise, ArcSize::Small }); };
+
+		auto hand = g.getFactory().createPathGeometry();
+		{
+			auto sink = hand.open();
+			sink.beginFigure({ 7.5f, 13.5f });
+			sink.addLine({ 7.5f, 7.25f });
+			over(sink, { 10.0f, 7.25f });
+			sink.addLine({ 10.0f, knuckles }); // each finger's edge runs down to the knuckles and back
+			sink.addLine({ 10.0f, 5.75f });
+			over(sink, { 12.5f, 5.75f });
+			sink.addLine({ 12.5f, knuckles });
+			sink.addLine({ 12.5f, 6.75f });
+			over(sink, { 15.0f, 6.75f });
+			sink.addLine({ 15.0f, knuckles });
+			sink.addLine({ 15.0f, 8.75f });
+			over(sink, { 17.5f, 8.75f });
+			sink.addLine({ 17.5f, 15.0f });
+			sink.addQuadraticBezier({ { 17.5f, 20.5f }, { 12.5f, 20.5f } });
+			sink.addLine({ 11.0f, 20.5f });
+			sink.addQuadraticBezier({ { 9.0f, 20.5f }, { 7.6f, 18.6f } });
+			sink.addLine({ 4.6f, 14.6f });
+			sink.addArc({ { 6.4f, 13.2f }, { 1.2f, 1.2f }, 0.0f, SweepDirection::Clockwise, ArcSize::Small });
+			sink.addLine({ 7.5f, 14.3f });
+			sink.endFigure(FigureEnd::Closed);
+			sink.close();
+		}
+		g.drawGeometry(hand, brush, 1.0f);
+	}
+
 	struct DrawingTool
 	{
-		const wchar_t* moduleId;
+		const wchar_t* moduleId; // none: a mode, what a left-drag does
 		const char* toolTip;
 		void (*drawIcon)(Graphics&, const SolidColorBrush&); // in a kIconSize square
 	};
 
 	const DrawingTool drawingTools[] =
 	{
+		{ nullptr, "Move: select and drag modules", drawMoveIcon },
+		{ nullptr, "Hand: drag to pan the view", drawHandIcon },
 		{ L"SE: PathEditor", "Pen: draw a new Vector Path", drawPenIcon },
 		{ L"SE: VectorText", "Text: type new Text", drawTextIcon },
 	};
 	constexpr int drawingToolCount = static_cast<int>(std::size(drawingTools));
+	constexpr int kMoveTool = 0;
+	constexpr int kHandTool = 1;
 }
 
 namespace SE2
@@ -172,26 +230,38 @@ namespace SE2
 
 		const auto transform = g.getTransform();
 		const auto tools = drawingToolRects();
+		const int mode = handTool ? kHandTool : kMoveTool;
 		for (int i = 0; i < drawingToolCount; ++i)
 		{
 			const auto& r = tools[i];
-			if (i == hoveredTool) // Figma's 5% black over white, opaque: this view blends in linear light
+			if (i == mode) // Figma's blue
+			{
+				brush.setColor(colorFromHex(0x0D99FFu));
+				g.fillRoundedRectangle({ r, kToolRadius, kToolRadius }, brush);
+			}
+			else if (i == hoveredTool) // Figma's 5% black over white, opaque: this view blends in linear light
 			{
 				brush.setColor(colorFromHex(i == pressedTool ? 0xE6E6E6u : 0xF2F2F2u));
 				g.fillRoundedRectangle({ r, kToolRadius, kToolRadius }, brush);
 			}
 
 			const float inset = (kToolSize - kIconSize) * 0.5f;
-			brush.setColor(Colors::Black);
+			brush.setColor(i == mode ? Colors::White : Colors::Black);
 			g.setTransform(makeTranslation(r.left + inset, r.top + inset) * transform);
 			drawingTools[i].drawIcon(g, brush);
 			g.setTransform(transform);
 		}
 	}
 
-	// Adds the tool's module in the middle of the view, then has it start editing: as if dropped there and double-clicked.
+	// Move or Hand: what a left-drag does from now on. Otherwise adds the tool's module in the middle of the view, then
+	// has it start editing, as if dropped there and double-clicked.
 	void ContainerViewPanel::useDrawingTool(int tool)
 	{
+		handTool = tool == kHandTool; // a new module is edited with the Move tool
+		invalidateDrawingTools();
+		if (!drawingTools[tool].moduleId)
+			return;
+
 		const auto centre = getCenter();
 		const float half = newModuleSize * 0.5f;
 		const auto handle = Presenter()->AddModule(drawingTools[tool].moduleId, { centre.x - half, centre.y - half });
@@ -232,6 +302,11 @@ namespace SE2
 		if (!overDrawingTools(point))
 		{
 			setHoveredTool(-1);
+			if (handTool && !isPanning)
+			{
+				ViewBase::setHover(false); // the Hand tool only pans: nothing under it reacts
+				return gmpi::ReturnCode::Ok;
+			}
 			return TopView::onPointerMove(point, flags);
 		}
 
@@ -292,7 +367,10 @@ namespace SE2
 		skinName_ = (*context)["skin"].asString();
 		presenterShowsDrawingTools = Presenter()->showsDrawingTools();
 		if (!drawingToolsShown())
+		{
 			hoveredTool = -1;
+			handTool = false; // no bar to turn it off with
+		}
 
 		ViewBase::Refresh(context, guiObjectMap);
 	}
