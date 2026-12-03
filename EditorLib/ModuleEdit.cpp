@@ -1,5 +1,7 @@
 #include "ModuleEdit.h"
 #include <algorithm>
+#include <optional>
+#include <set>
 #include "SynthEditAppBase.h"
 #include "SynthEditDocBase.h"
 #include "CUG.h"
@@ -8,6 +10,7 @@
 #include "UgDatabase.h"
 #include "commandMgr.h"
 #include "SuspendDSP.h"
+#include "it_doc_ob.h"
 
 // The fast undo steps find everything by handle: an undo past a full snapshot replays them on a reloaded document.
 
@@ -19,6 +22,7 @@ namespace
 	constexpr int kBrushSpacing = 36;
 	constexpr int kStopLeftBy = 132;
 	constexpr int kStopSpacing = 48;
+	constexpr int kPublishSpacing = 120; // between a page's styles
 
 	gmpi::drawing::PointL brushPosition(gmpi::drawing::PointL style, int pinIndex)
 	{
@@ -115,15 +119,47 @@ namespace
 		return added;
 	}
 
-	// a new module arrives selected: the selection stays where the user is working.
-	void keepSelected(CSynthEditDocBase* document, int32_t handle)
+	// a new module arrives selected: the selection stays where the user is working. -1: a page, where nothing is selected.
+	void keepSelected(CUG* added, int32_t shownHandle)
 	{
-		auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle));
+		if (shownHandle < 0)
+		{
+			if (added->Container())
+				added->Container()->setAllSelected(false);
+			return;
+		}
+
+		auto module = dynamic_cast<CUG*>(added->Document()->uniqueIdDatabase.HandleToObjectWithNull(shownHandle));
 		if (!module || !module->Container())
 			return;
 
 		module->Container()->setAllSelected(false, module);
 		module->SetSelected(true);
+	}
+
+	// the handles a stroked Style is made with, the same each redo.
+	struct StyleHandles
+	{
+		int32_t style{}, styleLine{}, brush{}, brushLine{};
+	};
+
+	StyleHandles newStyleHandles(CSynthEditDocBase* document)
+	{
+		auto& ids = document->uniqueIdDatabase;
+		return { ids.GenerateUniqueHandleValue(), ids.GenerateUniqueHandleValue(), ids.GenerateUniqueHandleValue(), ids.GenerateUniqueHandleValue() };
+	}
+
+	// A Style wired to a pin of 'target': stroked with a Solid Brush, not filled.
+	CUG* addStrokedStyle(CSynthEditDocBase* document, int32_t targetHandle, int pinIndex, const StyleHandles& handles, gmpi::drawing::PointL at)
+	{
+		auto added = addWiredModule(document, targetHandle, pinIndex, kStyleModuleId, handles.style, handles.styleLine, at);
+		if (!added)
+			return nullptr;
+
+		if (const auto stroke = added->getPlugIdx(added->GetPlug(L"Stroke")); stroke >= 0)
+			addWiredModule(document, handles.style, stroke, kSolidBrushModuleId, handles.brush, handles.brushLine, brushPosition(at, stroke));
+
+		return added;
 	}
 
 	void deleteModule(CSynthEditDocBase* document, int32_t handle)
@@ -133,7 +169,8 @@ namespace
 	}
 
 	// Adds a module wired to 'pin' of 'target'.
-	void addSourceModule(CUG* target, IPlug* pin, const wchar_t* typeId, gmpi::drawing::PointL at, CDocOb* shown, const wchar_t* description)
+	// 'named': its Name pin's value.
+	void addSourceModule(CUG* target, IPlug* pin, const wchar_t* typeId, gmpi::drawing::PointL at, CDocOb* shown, const wchar_t* description, std::wstring named = {})
 	{
 		auto document = target->Document();
 		const auto pinIndex = target->getPlugIdx(pin);
@@ -141,14 +178,19 @@ namespace
 			return;
 
 		const auto targetHandle = target->Handle();
-		const auto shownHandle = shown ? shown->Handle() : targetHandle;
+		const auto shownHandle = shown ? shown->Handle() : -1;
 		const auto added = document->uniqueIdDatabase.GenerateUniqueHandleValue();
 		const auto line = document->uniqueIdDatabase.GenerateUniqueHandleValue();
 
-		auto redo = [targetHandle, shownHandle, pinIndex, typeId, added, line, at](CSynthEditDocBase* document)
+		auto redo = [targetHandle, shownHandle, pinIndex, typeId, added, line, at, named](CSynthEditDocBase* document)
 			{
-				if (addWiredModule(document, targetHandle, pinIndex, typeId, added, line, at))
-					keepSelected(document, shownHandle);
+				if (auto module = addWiredModule(document, targetHandle, pinIndex, typeId, added, line, at))
+				{
+					if (auto name = named.empty() ? nullptr : plugNamed(module, L"Name"))
+						name->SetDefault(named);
+
+					keepSelected(module, shownHandle);
+				}
 			};
 
 		auto undo = [added](CSynthEditDocBase* document)
@@ -371,28 +413,18 @@ void addStyleModule(CUG* mod, IPlug* pin)
 	const gmpi::drawing::PointL at{ (std::max)(0, static_cast<int>(r.left) - kStyleLeftBy), r.top };
 
 	const auto moduleHandle = mod->Handle();
-	const auto style = document->uniqueIdDatabase.GenerateUniqueHandleValue();
-	const auto styleLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
-	const auto brush = document->uniqueIdDatabase.GenerateUniqueHandleValue();
-	const auto brushLine = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+	const auto handles = newStyleHandles(document);
 
-	auto redo = [moduleHandle, pinIndex, style, styleLine, brush, brushLine, at](CSynthEditDocBase* document)
+	auto redo = [moduleHandle, pinIndex, handles, at](CSynthEditDocBase* document)
 		{
-			auto added = addWiredModule(document, moduleHandle, pinIndex, kStyleModuleId, style, styleLine, at);
-			if (!added)
-				return;
-
-			// stroked, not filled.
-			if (const auto stroke = added->getPlugIdx(added->GetPlug(L"Stroke")); stroke >= 0)
-				addWiredModule(document, style, stroke, kSolidBrushModuleId, brush, brushLine, brushPosition(at, stroke));
-
-			keepSelected(document, moduleHandle);
+			if (auto added = addStrokedStyle(document, moduleHandle, pinIndex, handles, at))
+				keepSelected(added, moduleHandle);
 		};
 
-	auto undo = [style, brush](CSynthEditDocBase* document)
+	auto undo = [handles](CSynthEditDocBase* document)
 		{
-			deleteModule(document, brush);
-			deleteModule(document, style);
+			deleteModule(document, handles.brush);
+			deleteModule(document, handles.style);
 		};
 
 	redo(document);
@@ -415,8 +447,8 @@ void addFontModule(CUG* mod, IPlug* pin)
 
 	auto redo = [moduleHandle, pinIndex, font, fontLine, at](CSynthEditDocBase* document)
 		{
-			if (addWiredModule(document, moduleHandle, pinIndex, kFontModuleId, font, fontLine, at))
-				keepSelected(document, moduleHandle);
+			if (auto added = addWiredModule(document, moduleHandle, pinIndex, kFontModuleId, font, fontLine, at))
+				keepSelected(added, moduleHandle);
 		};
 
 	auto undo = [font](CSynthEditDocBase* document)
@@ -474,7 +506,7 @@ bool removeWiredSource(IPlug* pin, const char* objectClass)
 bool changePaint(IPlug* pin, const wchar_t* typeId, CDocOb* shown)
 {
 	auto old = wiredSource(pin, "brush");
-	if (!shown || !old)
+	if (!old)
 		return false;
 
 	const std::wstring type = typeId;
@@ -519,7 +551,7 @@ bool changePaint(IPlug* pin, const wchar_t* typeId, CDocOb* shown)
 	}
 
 	const auto description = L"Change " + pin->getName();
-	const auto shownHandle = shown->Handle();
+	const auto shownHandle = shown ? shown->Handle() : -1;
 	const auto styleHandle = style->Handle();
 	const auto pinIndex = style->getPlugIdx(pin);
 	auto& ids = document->uniqueIdDatabase;
@@ -537,7 +569,8 @@ bool changePaint(IPlug* pin, const wchar_t* typeId, CDocOb* shown)
 			deleteWithOwned(old);
 
 		const auto brushHandle = ids.GenerateUniqueHandleValue();
-		if (auto brush = addWiredModule(document, styleHandle, pinIndex, type.c_str(), brushHandle, ids.GenerateUniqueHandleValue(), at))
+		auto brush = addWiredModule(document, styleHandle, pinIndex, type.c_str(), brushHandle, ids.GenerateUniqueHandleValue(), at);
+		if (brush)
 		{
 			if (!toGradient)
 			{
@@ -581,8 +614,220 @@ bool changePaint(IPlug* pin, const wchar_t* typeId, CDocOb* shown)
 			}
 		}
 
-		keepSelected(document, shownHandle);
+		if (brush)
+			keepSelected(brush, shownHandle);
 	}
 	document->Application()->CommandManager()->DoCheckpoint(description);
+	return true;
+}
+
+bool publishesStyle(CDocOb* module)
+{
+	return module && module->getType() && module->getType()->UniqueId() == kPublishStyleModuleId; // a wire has no type
+}
+
+bool usesPublishedStyle(CDocOb* module)
+{
+	return module && module->getType() && module->getType()->UniqueId() == kUseStyleModuleId;
+}
+
+std::vector<CUG*> publishersOf(CContainer* page)
+{
+	std::vector<CUG*> publishers;
+	it_doc_ob it(page);
+	for (it.First(); !it.IsDone(); it.Next())
+	{
+		if (auto publisher = dynamic_cast<CUG*>(it.CurrentItem()); publishesStyle(publisher))
+			publishers.push_back(publisher);
+	}
+
+	std::stable_sort(publishers.begin(), publishers.end(), [](CUG* a, CUG* b)
+		{
+			const auto ra = a->getViewObRect(CF_STRUCTURE_VIEW);
+			const auto rb = b->getViewObRect(CF_STRUCTURE_VIEW);
+			return ra.top != rb.top ? ra.top < rb.top : ra.left < rb.left;
+		});
+	return publishers;
+}
+
+std::vector<std::wstring> publishedStyleNames(CUG* module)
+{
+	std::vector<std::wstring> names;
+	for (auto page = module->Container(); page; page = page->Container())
+	{
+		for (auto publisher : publishersOf(page))
+		{
+			const auto pin = plugNamed(publisher, L"Name");
+			const auto name = pin ? pin->GetDefault() : std::wstring{};
+			if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end())
+				names.push_back(name);
+		}
+	}
+	return names;
+}
+
+void addPublishedStyle(CContainer* page)
+{
+	auto document = page->Document();
+	if (!document || !ModuleFactory()->GetById(kPublishStyleModuleId))
+		return;
+
+	// the first name unused, and its place: under the page's other styles, else left of its modules.
+	std::set<std::wstring> names;
+	std::optional<gmpi::drawing::RectL> lowest;
+	std::optional<gmpi::drawing::PointL> topLeft;
+	it_doc_ob it(page);
+	for (it.First(); !it.IsDone(); it.Next())
+	{
+		auto module = dynamic_cast<CUG*>(it.CurrentItem());
+		if (!module)
+			continue;
+
+		const auto r = module->getViewObRect(CF_STRUCTURE_VIEW);
+		if (publishesStyle(module))
+		{
+			if (auto name = plugNamed(module, L"Name"))
+				names.insert(name->GetDefault());
+			if (!lowest || r.top > lowest->top)
+				lowest = r;
+		}
+
+		topLeft = topLeft ? gmpi::drawing::PointL{ (std::min)(topLeft->x, r.left), (std::min)(topLeft->y, r.top) } : gmpi::drawing::PointL{ r.left, r.top };
+	}
+
+	std::wstring name;
+	for (int n = 1; name.empty(); ++n)
+	{
+		if (const auto candidate = L"Style " + std::to_wstring(n); !names.count(candidate))
+			name = candidate;
+	}
+
+	gmpi::drawing::PointL at{};
+	if (lowest)
+	{
+		at = { lowest->left, lowest->top + kPublishSpacing };
+	}
+	else if (topLeft)
+	{
+		at = { (std::max)(0, static_cast<int>(topLeft->x) - kStyleLeftBy), topLeft->y };
+	}
+	else
+	{
+		const auto center = page->GetViewCenter(CF_STRUCTURE_VIEW);
+		at = { static_cast<int32_t>(center.x), static_cast<int32_t>(center.y) };
+	}
+
+	const auto pageHandle = page->Handle();
+	const auto publisher = document->uniqueIdDatabase.GenerateUniqueHandleValue();
+	const auto handles = newStyleHandles(document);
+
+	auto redo = [pageHandle, publisher, handles, name, at](CSynthEditDocBase* document)
+		{
+			auto page = dynamic_cast<CContainer*>(document->uniqueIdDatabase.HandleToObjectWithNull(pageHandle));
+			auto added = page ? dynamic_cast<CUG*>(page->OnNewUG(CF_STRUCTURE_VIEW, kPublishStyleModuleId, publisher, at)) : nullptr;
+			if (!added)
+				return;
+
+			if (auto pin = plugNamed(added, L"Name"))
+				pin->SetDefault(name);
+
+			for (auto pin : added->Plugs)
+			{
+				if (takesObject(pin, "style"))
+				{
+					addStrokedStyle(document, publisher, added->getPlugIdx(pin), handles, { (std::max)(0, static_cast<int>(at.x) - kStyleLeftBy), at.y });
+					break;
+				}
+			}
+
+			page->setAllSelected(false); // a page has nothing selected
+		};
+
+	auto undo = [publisher, handles](CSynthEditDocBase* document)
+		{
+			deleteModule(document, handles.brush);
+			deleteModule(document, handles.style);
+			deleteModule(document, publisher);
+		};
+
+	redo(document);
+	document->Application()->CommandManager()->DoCheckpoint(L"Add Style", undo, redo);
+}
+
+bool removePublishedStyle(CUG* publisher)
+{
+	auto document = publisher->Document();
+	if (!document || !publishesStyle(publisher))
+		return false;
+
+	{
+		SuspendDSP suspend(document->Application());
+
+		CUG* style{};
+		for (auto pin : publisher->Plugs)
+		{
+			if (auto source = wiredSource(pin, "style"))
+				style = source;
+		}
+		const bool owned = style && 0 == usedBesides(style, publisher);
+
+		publisher->OnDelete();
+		if (owned)
+			deleteWithOwned(style);
+	}
+	document->Application()->CommandManager()->DoCheckpoint(L"Remove Style");
+	return true;
+}
+
+bool applyPublishedStyle(IPlug* pin, const std::wstring& name, CDocOb* shown)
+{
+	auto module = pin->UG();
+	auto document = module->Document();
+	const auto pinIndex = module->getPlugIdx(pin);
+	if (!document || pinIndex < 0 || name.empty() || !takesObject(pin, "style") || !ModuleFactory()->GetById(kUseStyleModuleId))
+		return false;
+
+	auto old = wiredSource(pin, "style");
+	if (!old && pin->HasActiveConnections())
+		return false; // a container's input drives it
+
+	if (usesPublishedStyle(old) && 0 == usedBesides(old, module))
+	{
+		auto oldName = plugNamed(old, L"Name");
+		if (!oldName || oldName->GetDefault() == name)
+			return false;
+
+		setDefault(oldName, name, L"Apply Style");
+		return true;
+	}
+
+	// where what it replaces was, else where a Style would go.
+	const auto r = (old ? old : module)->getViewObRect(CF_STRUCTURE_VIEW);
+	const auto at = old ? gmpi::drawing::PointL{ r.left, r.top } : gmpi::drawing::PointL{ (std::max)(0, static_cast<int>(r.left) - kStyleLeftBy), r.top };
+
+	if (!old)
+	{
+		addSourceModule(module, pin, kUseStyleModuleId, at, shown, L"Apply Style", name);
+		return true;
+	}
+
+	{
+		SuspendDSP suspend(document->Application());
+
+		if (usedBesides(old, nullptr) > 1)
+			deleteWireOf(pin);
+		else
+			deleteWithOwned(old);
+
+		auto& ids = document->uniqueIdDatabase;
+		if (auto added = addWiredModule(document, module->Handle(), pinIndex, kUseStyleModuleId, ids.GenerateUniqueHandleValue(), ids.GenerateUniqueHandleValue(), at))
+		{
+			if (auto addedName = plugNamed(added, L"Name"))
+				addedName->SetDefault(name);
+
+			keepSelected(added, shown ? shown->Handle() : -1);
+		}
+	}
+	document->Application()->CommandManager()->DoCheckpoint(L"Apply Style");
 	return true;
 }

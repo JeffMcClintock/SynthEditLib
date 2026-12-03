@@ -236,6 +236,12 @@ struct SectionViewModel
 	std::function<void()> add;    // '+': none is wired, and one can be made
 	std::function<void()> remove; // '-'
 	PinListViewModel* pins{};     // the module wired to it. Null: none
+
+	// a Style pin's four circles, where Use Style is installed: the styles published where the module can use one, the one it uses ticked. A choice applies one.
+	bool listsStyles{};
+	gmpi_forms::State<std::string> styles; // "name=id,...". Empty: none is published
+	ModuleField<int32_t> style;            // -1: none of them
+	std::optional<std::string> applied;    // a Use Style is wired: the name it looks up, shown in place of a Style's rows
 };
 
 // The current module's own fields, as the browser shows them.
@@ -257,6 +263,15 @@ private:
 	gmpi_forms::StateRef<std::string> nameNow; // the module's name, which 'name' follows
 };
 
+// A style a page publishes: a Publish Style in its container, with the Style wired to it.
+struct PublishedStyleViewModel
+{
+	ModuleField<std::string>* name{};    // what a Use Style looks it up by. Null: it isn't set here
+	std::optional<PinViewModel> nameRow; // its own: a private pin has no row among the publisher's
+	std::function<void()> remove;        // '-'
+	PinListViewModel* pins{};            // the Style's, as a Style section lists them. Null: none is wired
+};
+
 // A container's page, as the browser shows it when nothing on its panel is selected: as a drawing program shows a page.
 struct PageViewModel
 {
@@ -268,6 +283,10 @@ struct PageViewModel
 	const bool hasBrush;
 	ModuleField<std::string> color;           // as hex
 	ModuleField<gmpi::drawing::Color> swatch; // and its swatch
+
+	// the styles it publishes for the Use Styles on its panel, as a drawing program lists a page's. Listed by the browser.
+	std::list<PublishedStyleViewModel> styles;
+	std::function<void()> addStyle; // '+'. Unset: Publish Style isn't installed
 
 	PageViewModel(const PropertiesBrowserViewModel& browser, CContainer* page);
 
@@ -404,6 +423,8 @@ private:
 
 	// a module, or a page. Neither: the browser is empty.
 	void showProperties(CDocOb* module, CContainer* shownPage);
+	void listPageStyles();
+	void listPublishedStyles(SectionViewModel& section, CUG* module, IPlug* pin, CUG* source);
 
 	// the Layout section came or went: a switch of view, or the module was given its place on the panel. The rebuild waits: an edit may be under way.
 	void followLayout();

@@ -73,6 +73,7 @@ public:
 	int CountPlugs(EDirection p_direction);
 	void setSkin(SkinInfo* p_skin);
 	SkinInfo* getSkin();
+	void OnPageProperty(); // the properties browser shows its page: its panel, with nothing on it selected
 	// What its panel shows behind its modules (see ModuleEdit.h). Saved only where it isn't the default, so an older document has the default.
 	gmpi_forms::State<PanelBackground> background{ PanelBackground::Default };
 	gmpi_forms::State<std::string> backgroundColor{ kDefaultBackgroundColor }; // a Brush's, as hex, as a colour pin's

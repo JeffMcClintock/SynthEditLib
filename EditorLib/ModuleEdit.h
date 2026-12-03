@@ -27,6 +27,7 @@ void addGlow(IPlug* radius);
 void removeGlow(IPlug* radius);
 
 // a module wired to a pin, left of it on the structure view. 'shown' is the module the user is working on: it stays selected.
+// None: a page is shown, where nothing is.
 void addStyleModule(CUG* module, IPlug* pin);
 void addFontModule(CUG* module, IPlug* pin);
 void addBrushModule(CUG* style, IPlug* pin, CDocOb* shown);
@@ -36,6 +37,16 @@ void addStopModule(CUG* brush, CDocOb* shown);
 bool removeWiredSource(IPlug* pin, const char* objectClass);
 bool changePaint(IPlug* pin, const wchar_t* typeId, CDocOb* shown);
 
+// A page's styles: each a Publish Style in its container, with a Style wired to it, for the Use Styles on its panel.
+// '+' adds one named "Style N", stroked as addStyleModule's, below the page's others on the structure view, else left of its modules.
+void addPublishedStyle(CContainer* page);
+// '-' removes the Publish Style, and its Style and brushes where nothing else uses them.
+bool removePublishedStyle(CUG* publisher);
+
+// A style pin given the style published under 'name': a Use Style wired to it in place of what was, as a drawing program applies a style.
+// One used only there is renamed. What it replaces is deleted where nothing else uses it, and then it is undone from a full snapshot.
+bool applyPublishedStyle(IPlug* pin, const std::wstring& name, CDocOb* shown);
+
 // The modules a Style is built from, and what is wired to what.
 inline constexpr const wchar_t* kStyleModuleId = L"SE: Style";
 inline constexpr const wchar_t* kSolidBrushModuleId = L"SE: SolidBrush";
@@ -43,6 +54,19 @@ inline constexpr const wchar_t* kLinearGradientModuleId = L"SE: LinearGradient";
 inline constexpr const wchar_t* kRadialGradientModuleId = L"SE: RadialGradient";
 inline constexpr const wchar_t* kGradientStopModuleId = L"SE: GradientStop";
 inline constexpr const wchar_t* kFontModuleId = L"SE: Font";
+inline constexpr const wchar_t* kPublishStyleModuleId = L"SE: PublishStyle";
+inline constexpr const wchar_t* kUseStyleModuleId = L"SE: UseStyle";
+
+// a Publish Style.
+bool publishesStyle(CDocOb* module);
+// a Use Style.
+bool usesPublishedStyle(CDocOb* module);
+
+// a page's Publish Styles, top to bottom on the structure view.
+std::vector<CUG*> publishersOf(CContainer* page);
+
+// The names a module's Use Style can look up, as the panel wires one: published on its page, else on one enclosing it. Nearest first, each once.
+std::vector<std::wstring> publishedStyleNames(CUG* module);
 
 // an input for objects or structs of this class: "style", "brush", "gradientstop".
 bool takesObject(IPlug* pin, const char* objectClass);

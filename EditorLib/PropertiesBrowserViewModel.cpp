@@ -410,6 +410,10 @@ void PropertiesBrowserViewModel::OnNotify(Notifier* sender, int lHint, void* pHi
 			if (shows(line->FromPlug->UG()) || shows(line->ToPlug->UG()))
 				invalidateView();
 		}
+		else if (currentPage && publishesStyle(reinterpret_cast<CDocOb*>(pHint)))
+		{
+			invalidateView(); // one of the page's styles came or went
+		}
 	}
 	break;
 
@@ -617,6 +621,7 @@ void PropertiesBrowserViewModel::list()
 
 	listParameters();
 	listPins();
+	listPageStyles();
 }
 
 void PropertiesBrowserViewModel::refreshPinNames()
@@ -1276,6 +1281,78 @@ void PropertiesBrowserViewModel::listPins()
 			{
 				section.add = [this, module, pin] { if (shows(module)) addFontModule(module, pin); };
 			}
+
+			if (isStyle)
+				listPublishedStyles(section, module, pin, source);
+		}
+	}
+}
+
+void PropertiesBrowserViewModel::listPublishedStyles(SectionViewModel& section, CUG* module, IPlug* pin, CUG* source)
+{
+	if (!moduleInstalled(kUseStyleModuleId))
+		return;
+
+	section.listsStyles = true;
+
+	std::wstring applied;
+	if (usesPublishedStyle(source))
+	{
+		if (auto name = plugNamed(source, L"Name"))
+			applied = name->GetDefault();
+		section.applied = WStringToUtf8(applied);
+	}
+
+	const auto names = publishedStyleNames(module);
+	std::string list;
+	int32_t chosen = -1;
+	for (int32_t id = 0; id < static_cast<int32_t>(names.size()); ++id)
+	{
+		const auto name = WStringToUtf8(names[id]);
+		if (name.find_first_of(",=") != std::string::npos)
+			continue; // an enum list can't hold it
+
+		list += std::format("{}{}={}", list.empty() ? "" : ",", name, id);
+		if (names[id] == applied)
+			chosen = id;
+	}
+
+	section.styles.set(list);
+	section.style.set(chosen);
+	section.style.onEntry(*this, module, [this, pin, names](const int32_t& id)
+		{
+			if (id >= 0 && id < static_cast<int32_t>(names.size()))
+				keepShowing([pin, name = names[id]](CDocOb* shown) { return applyPublishedStyle(pin, name, shown); });
+		});
+}
+
+void PropertiesBrowserViewModel::listPageStyles()
+{
+	if (!page)
+		return;
+
+	auto shownPage = currentPage;
+	if (moduleInstalled(kPublishStyleModuleId))
+		page->addStyle = [this, shownPage] { if (shows(shownPage)) keepShowing([shownPage](CDocOb*) { addPublishedStyle(shownPage); return true; }); };
+
+	for (auto publisher : publishersOf(shownPage))
+	{
+		linkedModules.push_back(publisher);
+		auto& listed = page->styles.emplace_back();
+		if (auto pin = plugNamed(publisher, L"Name"))
+		{
+			if (auto& name = listed.nameRow.emplace(*this, publisher, pin); PinValueKind::Text == name.valueKind)
+				listed.name = &name.value;
+		}
+		listed.remove = [this, publisher] { if (shows(publisher)) keepShowing([publisher](CDocOb*) { return removePublishedStyle(publisher); }); };
+
+		for (auto pin : publisher->Plugs)
+		{
+			if (auto style = wiredSource(pin, "style"))
+			{
+				linkedModules.push_back(style);
+				listed.pins = &pinsOf(style);
+			}
 		}
 	}
 }
@@ -1290,16 +1367,24 @@ PinViewModel* PropertiesBrowserViewModel::pinNamed(CUG* module, const wchar_t* n
 	return {};
 }
 
-// An edit that deletes modules empties the browser: show its module again.
+// An edit that deletes modules empties the browser: show its module, or its page, again. A page that wasn't emptied is listed again.
 void PropertiesBrowserViewModel::keepShowing(const std::function<bool(CDocOb* shown)>& edit)
 {
 	auto shown = currentModule;
-	if (!shown)
+	auto shownPage = currentPage;
+	if (!shown && !shownPage)
 		return;
 
 	reshowing = true;
 	if (edit(shown))
-		shown->OnProperty();
+	{
+		if (shown)
+			shown->OnProperty();
+		else if (currentPage != shownPage)
+			shownPage->OnPageProperty();
+		else
+			invalidateView();
+	}
 	reshowing = false;
 }
 

@@ -3502,6 +3502,11 @@ SkinInfo* CContainer::getSkin()
 	return m_skin;
 }
 
+void CContainer::OnPageProperty()
+{
+	Document()->Application()->NotifyFast(OM_SHOW_PAGE_PROPERTIES, this);
+}
+
 void CContainer::setSkin(SkinInfo* p_skin)
 {
 	SkinInfo* old_skin = m_skin;

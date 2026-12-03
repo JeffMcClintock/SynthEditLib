@@ -62,7 +62,7 @@ void MfcDocPresenter::ObjectClicked(int handle, int heldKeys)
 
 		// nothing on the panel: the properties browser shows its page, as a drawing program does.
 		if (handle < 0 && viewType == CF_PANEL_VIEW)
-			container->Document()->Application()->NotifyFast(OM_SHOW_PAGE_PROPERTIES, container);
+			container->OnPageProperty();
 	}
 }
 

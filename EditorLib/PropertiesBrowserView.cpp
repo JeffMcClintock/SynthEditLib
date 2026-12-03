@@ -34,6 +34,33 @@ namespace
 
 	// Width (px) of the text area for a given panel bounds — mirrors the inset applied
 	// in Body(). Used both to lay out columns and to convert a drag delta into a fraction.
+	// a list of styles, as Figma marks one: four circles, two by two.
+	struct StylesButtonView : public gmpi::ui::builder::MenuButtonView
+	{
+		StylesButtonView() : MenuButtonView(std::string_view{}) {}
+
+	protected:
+		void drawCaption(gmpi::forms::primitive::Canvas& canvas, gmpi::drawing::Color color) const override
+		{
+			auto outline = new gmpi::forms::primitive::ShapeStyle();
+			outline->strokeColor = color;
+			outline->fillColor = gmpi::drawing::Colors::TransparentBlack;
+			canvas.add(outline);
+
+			const auto center = getCenter(getBounds());
+			const float radius = 2.0f * SynthEdit::browserFontScale();
+			const float apart = 3.25f * SynthEdit::browserFontScale(); // from the centre: a pixel and a half between them
+			for (const float dx : { -apart, apart })
+			{
+				for (const float dy : { -apart, apart })
+				{
+					const gmpi::drawing::Point c{ center.x + dx, center.y + dy };
+					canvas.add(new gmpi::forms::primitive::RoundedRectangle(outline, { c.x - radius, c.y - radius, c.x + radius, c.y + radius }, radius, radius));
+				}
+			}
+		}
+	};
+
 	inline float propertiesTextAreaWidth(const gmpi::drawing::Rect& panelBounds)
 	{
 		return (panelBounds.right - panelBounds.left) - scrollBarWidth - 2.0f * outerMargin;
@@ -216,70 +243,6 @@ void PropertiesBrowserView::Body()
 			ch = static_cast<wchar_t>(std::towupper(ch));
 		return WStringToUtf8(text);
 	};
-
-	// A page: what its panel shows behind its modules.
-	if (viewModel.page)
-	{
-		auto& page = *viewModel.page;
-		gmpi::ui::Label heading("PAGE", { 0, 0, 0, headingHeight });
-
-		{
-			gmpi::ui::Grid row(
-				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
-				, {}
-			);
-			gmpi::ui::Label label("Background");
-			gmpi::ui::ComboBox kind(page.backgrounds, page.background);
-		}
-
-		if (page.hasBrush)
-		{
-			gmpi::ui::Grid row(
-				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f), rowHeight() } }
-				, {}
-			);
-			gmpi::ui::Label label("Color");
-			gmpi::ui::TextEdit hex(page.color);
-			gmpi::ui::ColorSwatch swatch(page.swatch);
-		}
-
-		return;
-	}
-
-	auto& module = *viewModel.current;
-
-	// Module type heading
-	{
-		gmpi::ui::Label heading(capitals(Utf8ToWstring(module.type)), { 0, 0, 0, headingHeight });
-	}
-
-	// Module name field
-	{
-		gmpi::ui::TextEdit name(module.name);
-		name.view->bounds = { 0, 0, 0, rowHeight() }; // height is what the outer Grid reads via auto_size
-	}
-
-	// Layout section (panel view only): Figma-style X/Y/W/H editors for the object's panel layout rectangle.
-	if (module.hasLayout)
-	{
-		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
-		gmpi::ui::Label heading("LAYOUT", { 0, 0, 0, headingHeight });
-
-		const auto layoutRow = [&](const char* name, gmpi_forms::State<std::string>& number)
-		{
-			gmpi::ui::Grid row(
-				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
-				, {}
-			);
-			gmpi::ui::Label label(name);
-			gmpi::ui::TextEdit edit(number);
-		};
-
-		layoutRow("X", module.layoutX);
-		layoutRow("Y", module.layoutY);
-		layoutRow("W", module.layoutW);
-		layoutRow("H", module.layoutH);
-	}
 
 	// Pin rows
 
@@ -477,6 +440,102 @@ void PropertiesBrowserView::Body()
 		stopRows(listed);
 	};
 
+	// A page: what its panel shows behind its modules, and the styles it publishes for them.
+	if (viewModel.page)
+	{
+		auto& page = *viewModel.page;
+		gmpi::ui::Label heading("PAGE", { 0, 0, 0, headingHeight });
+
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
+				, {}
+			);
+			gmpi::ui::Label label("Background");
+			gmpi::ui::ComboBox kind(page.backgrounds, page.background);
+		}
+
+		if (page.hasBrush)
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f), rowHeight() } }
+				, {}
+			);
+			gmpi::ui::Label label("Color");
+			gmpi::ui::TextEdit hex(page.color);
+			gmpi::ui::ColorSwatch swatch(page.swatch);
+		}
+
+		// each under its name, which a Use Style looks it up by: '-' removes it, '+' adds one.
+		if (page.addStyle || !page.styles.empty())
+		{
+			gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
+			buttonRow("STYLES", "+", page.addStyle);
+
+			for (auto& style : page.styles)
+			{
+				gmpi::ui::Spacer line({ 0, 0, 0, 0.5f * headingHeight });
+				{
+					gmpi::ui::Grid row(
+						  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight() } }
+						, {}
+					);
+
+					if (style.name)
+					{
+						gmpi::ui::TextEdit name(*style.name);
+					}
+					else
+					{
+						gmpi::ui::Label name("");
+					}
+
+					rowButton("-", style.remove);
+				}
+
+				if (style.pins)
+					pinRows(*style.pins);
+			}
+		}
+
+		return;
+	}
+
+	auto& module = *viewModel.current;
+
+	// Module type heading
+	{
+		gmpi::ui::Label heading(capitals(Utf8ToWstring(module.type)), { 0, 0, 0, headingHeight });
+	}
+
+	// Module name field
+	{
+		gmpi::ui::TextEdit name(module.name);
+		name.view->bounds = { 0, 0, 0, rowHeight() }; // height is what the outer Grid reads via auto_size
+	}
+
+	// Layout section (panel view only): Figma-style X/Y/W/H editors for the object's panel layout rectangle.
+	if (module.hasLayout)
+	{
+		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
+		gmpi::ui::Label heading("LAYOUT", { 0, 0, 0, headingHeight });
+
+		const auto layoutRow = [&](const char* name, gmpi_forms::State<std::string>& number)
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
+				, {}
+			);
+			gmpi::ui::Label label(name);
+			gmpi::ui::TextEdit edit(number);
+		};
+
+		layoutRow("X", module.layoutX);
+		layoutRow("Y", module.layoutY);
+		layoutRow("W", module.layoutW);
+		layoutRow("H", module.layoutH);
+	}
+
 	if (auto& own = *viewModel.ownPins; !own.pins.empty())
 	{
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
@@ -485,19 +544,49 @@ void PropertiesBrowserView::Body()
 		pinRows(own);
 	}
 
-	// Font and Style: the module wired to each such pin, under the pin's name. '-' removes it, '+' adds one.
+	// Font and Style: the module wired to each such pin, under the pin's name. '-' removes it, '+' adds one, the four circles list the published styles.
 	for (auto& section : viewModel.sections)
 	{
 		gmpi::ui::Spacer spacer({ 0, 0, 0, headingHeight });
 
 		const auto title = capitals(Utf8ToWstring(section.name));
-		if (section.remove)
-			buttonRow(title, "-", section.remove);
+		if (!section.listsStyles)
+		{
+			if (section.remove)
+				buttonRow(title, "-", section.remove);
+			else
+				buttonRow(title, "+", section.add);
+		}
 		else
-			buttonRow(title, "+", section.add);
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { fr(1.0f), rowHeight(), rowHeight() } }
+				, {}
+			);
+			gmpi::ui::Label label(title);
 
-		if (section.pins)
+			auto styles = std::make_unique<StylesButtonView>();
+			styles->enum_list.setSource(&section.styles);
+			styles->enum_value.setSource(&section.style);
+			styles->enabled = !section.styles.get().empty();
+			styles->toolTip = styles->enabled ? "Apply a published style" : "No published styles";
+			gmpi::ui::builder::ThreadLocalCurrentBuilder->push_back(std::move(styles));
+
+			if (section.remove)
+				rowButton("-", section.remove);
+			else
+				rowButton("+", section.add);
+		}
+
+		// a published style: its name, in place of its rows.
+		if (section.applied)
+		{
+			gmpi::ui::Label name(*section.applied, { 0, 0, 0, rowHeight() });
+		}
+		else if (section.pins)
+		{
 			pinRows(*section.pins);
+		}
 	}
 
 	if (!viewModel.parameters.empty())
