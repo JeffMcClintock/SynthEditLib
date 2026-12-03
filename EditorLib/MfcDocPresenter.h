@@ -372,6 +372,7 @@ public:
 	void NotDragging() override;
 	void ResizeModule(int handle, int dragNodeX, int dragNodeY, gmpi::drawing::Size) override;
 	bool SetPinDefault(int32_t moduleHandle, int32_t pinId, int32_t size, const uint8_t* data, bool notify) override;
+	bool showsDrawingTools() override;
 	int32_t OnCommand(PresenterCommand c, int32_t moduleHandle = -1) override;
 		// - HERE --
 

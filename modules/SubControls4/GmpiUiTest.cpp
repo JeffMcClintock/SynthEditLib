@@ -4345,6 +4345,15 @@ public:
         return ReturnCode::Ok;
     }
 
+    // IDesignerClient: the Pen tool just added us.
+    gmpi::ReturnCode beginEditing() override
+    {
+        if (designer && !editing)
+            setEditing(true);
+
+        return ReturnCode::Ok;
+    }
+
     // Editing, anywhere in our area. Otherwise only the path itself and what its Style paints, or all of our area while
     // there is no path to click on.
     ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override
@@ -4940,6 +4949,13 @@ public:
             if (editing)
                 editor.hide();
         }
+        return ReturnCode::Ok;
+    }
+
+    // IDesignerClient: the Text tool just added us.
+    gmpi::ReturnCode beginEditing() override
+    {
+        startEditing();
         return ReturnCode::Ok;
     }
 

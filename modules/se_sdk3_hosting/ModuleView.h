@@ -266,6 +266,7 @@ namespace SE2
 	{
 	public:
 		void setSelected(bool pselected) override;
+		void beginEditing(); // as a double-click would, where the module designs itself (synthedit::IDesignerClient)
 		Module_Info* moduleInfo = {};
 
 		std::unique_ptr<GmpiHelper> gmpiHelper;

@@ -198,6 +198,9 @@ bool isIteratingChildren = false;
 		virtual void autoScrollStart() {}
 		virtual void autoScrollStop() {}
 
+		// DIPs each way a new module is offered to measure itself in.
+		static constexpr float newModuleSize = 100.0f;
+
 		// Document-coords center of what the user is currently looking at. TopView
 		// overrides to return its pan center (centerPos); plain ViewBase has no
 		// pan/zoom so falls back to the absolute canvas midpoint. Used by arrange()
@@ -330,6 +333,7 @@ bool isIteratingChildren = false;
 		float zoomFactor = 1.0f;
 		bool avoidRecusion{}; // from scroll bars
 		bool isAutoScrolling = false;
+		bool renderingThumbnail = false; // the breadcrumb's tile: the view's own tools stay out
 
 		// Middle-button grab-pan. isPanning gates onPointerMove (move events carry no
 		// button bits, same pattern as isDraggingModules). panRef* snapshot the state at

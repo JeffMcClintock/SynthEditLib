@@ -1,5 +1,7 @@
 
 #include <random>
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <iostream>
 #include "ContainerView.h"
@@ -18,11 +20,279 @@ using namespace gmpi;
 using namespace gmpi::drawing;
 using namespace legacy_converters;
 
+namespace
+{
+	// Figma's toolbar: a white bar 48 DIPs high, 13 DIP corners, 8 DIP padding, 32 DIP buttons holding 24 DIP icons, 12 DIPs off the bottom.
+	constexpr float kToolsPadding = 8.0f;
+	constexpr float kToolSize = 32.0f;
+	constexpr float kToolGap = 8.0f;
+	constexpr float kToolsRadius = 13.0f;
+	constexpr float kToolRadius = 5.0f;
+	constexpr float kToolsMargin = 12.0f;
+	constexpr float kIconSize = 24.0f;
+
+	// a fountain pen's nib, pointing down and left.
+	void drawPenIcon(Graphics& g, const SolidColorBrush& brush)
+	{
+		const auto transform = g.getTransform();
+		g.setTransform(makeRotation(3.14159265f * 0.25f, { kIconSize * 0.5f, kIconSize * 0.5f }) * transform);
+
+		auto nib = g.getFactory().createPathGeometry();
+		{
+			auto sink = nib.open();
+			sink.beginFigure({ 12.0f, 21.0f });
+			sink.addLine({ 6.5f, 12.5f });
+			sink.addQuadraticBezier({ { 6.0f, 11.5f }, { 6.8f, 10.5f } });
+			sink.addLine({ 9.0f, 7.0f });
+			sink.addLine({ 15.0f, 7.0f });
+			sink.addLine({ 17.2f, 10.5f });
+			sink.addQuadraticBezier({ { 18.0f, 11.5f }, { 17.5f, 12.5f } });
+			sink.endFigure(FigureEnd::Closed);
+			sink.close();
+		}
+		g.drawGeometry(nib, brush, 1.0f);
+		g.drawLine({ 12.0f, 21.0f }, { 12.0f, 14.6f }, brush, 1.0f); // the slit
+		g.drawCircle({ 12.0f, 13.0f }, 1.6f, brush, 1.0f);
+		g.fillRectangle({ 9.0f, 4.0f, 15.0f, 5.5f }, brush);
+
+		g.setTransform(transform);
+	}
+
+	// a capital T with serifs.
+	void drawTextIcon(Graphics& g, const SolidColorBrush& brush)
+	{
+		const Point outline[] =
+		{
+			{ 5.0f, 4.5f }, { 19.0f, 4.5f }, { 19.0f, 8.0f }, { 17.5f, 8.0f }, { 17.5f, 6.0f }, { 12.75f, 6.0f }, { 12.75f, 18.0f }, { 15.0f, 18.0f },
+			{ 15.0f, 19.5f }, { 9.0f, 19.5f }, { 9.0f, 18.0f }, { 11.25f, 18.0f }, { 11.25f, 6.0f }, { 6.5f, 6.0f }, { 6.5f, 8.0f }, { 5.0f, 8.0f },
+		};
+
+		auto glyph = g.getFactory().createPathGeometry();
+		{
+			auto sink = glyph.open();
+			sink.beginFigure(outline[0], FigureBegin::Filled);
+			sink.addLines({ outline + 1, std::size(outline) - 1 });
+			sink.endFigure(FigureEnd::Closed);
+			sink.close();
+		}
+		g.fillGeometry(glyph, brush);
+	}
+
+	struct DrawingTool
+	{
+		const wchar_t* moduleId;
+		const char* toolTip;
+		void (*drawIcon)(Graphics&, const SolidColorBrush&); // in a kIconSize square
+	};
+
+	const DrawingTool drawingTools[] =
+	{
+		{ L"SE: PathEditor", "Pen: draw a new Vector Path", drawPenIcon },
+		{ L"SE: VectorText", "Text: type new Text", drawTextIcon },
+	};
+	constexpr int drawingToolCount = static_cast<int>(std::size(drawingTools));
+}
+
 namespace SE2
 {
+	gmpi::drawing::Rect ContainerViewPanel::drawingToolsRect() const
+	{
+		const float width = 2.0f * kToolsPadding + drawingToolCount * kToolSize + (drawingToolCount - 1) * kToolGap;
+		const float height = 2.0f * kToolsPadding + kToolSize;
+		const float left = roundf((drawingBounds.left + drawingBounds.right - width) * 0.5f);
+		const float bottom = roundf(drawingBounds.bottom - kToolsMargin);
+		return { left, bottom - height, left + width, bottom };
+	}
+
+	std::vector<gmpi::drawing::Rect> ContainerViewPanel::drawingToolRects() const
+	{
+		std::vector<Rect> tools;
+		const auto bar = drawingToolsRect();
+		for (int i = 0; i < drawingToolCount; ++i)
+		{
+			const float left = bar.left + kToolsPadding + i * (kToolSize + kToolGap);
+			tools.push_back({ left, bar.top + kToolsPadding, left + kToolSize, bar.top + kToolsPadding + kToolSize });
+		}
+		return tools;
+	}
+
+	int ContainerViewPanel::drawingToolAt(gmpi::drawing::Point point) const
+	{
+		const auto tools = drawingToolRects();
+		for (int i = 0; i < static_cast<int>(tools.size()); ++i)
+		{
+			if (pointInRect(point, tools[i]))
+				return i;
+		}
+		return -1;
+	}
+
+	// The bar takes the pointer, except from a gesture begun elsewhere passing over it.
+	bool ContainerViewPanel::overDrawingTools(gmpi::drawing::Point point) const
+	{
+		const bool gesture = mouseCaptureObject || isDraggingModules || isPanning || !draggingNewModuleId.empty();
+		return drawingToolsShown() && !gesture && pointInRect(point, drawingToolsRect());
+	}
+
+	void ContainerViewPanel::invalidateDrawingTools()
+	{
+		const auto r = inflateRect(drawingToolsRect(), 12.0f); // and its shadow
+		invalidateRect(&r);
+	}
+
+	void ContainerViewPanel::setHoveredTool(int tool)
+	{
+		if (tool != hoveredTool)
+		{
+			hoveredTool = tool;
+			invalidateDrawingTools();
+		}
+	}
+
+	void ContainerViewPanel::renderDrawingTools(Graphics& g)
+	{
+		const auto bar = drawingToolsRect();
+
+		// Figma's three CSS box-shadows. A blur is drawn as rings fading out across twice its width.
+		constexpr struct { float offsetY, blur, opacity; } shadows[] = { { 0.0f, 1.0f, 0.18f }, { 3.0f, 8.0f, 0.1f }, { 1.0f, 3.0f, 0.1f } };
+		for (const auto& shadow : shadows)
+		{
+			const int rings = static_cast<int>(ceilf(2.0f * shadow.blur));
+			auto brush = g.createSolidColorBrush(Color{ 0.0f, 0.0f, 0.0f, shadow.opacity / rings });
+			for (int i = 0; i < rings; ++i)
+			{
+				const float spread = shadow.blur * (2.0f * (i + 0.5f) / rings - 1.0f);
+				const float radius = (std::max)(0.0f, kToolsRadius + spread);
+				g.fillRoundedRectangle({ inflateRect(offsetRect(bar, { 0.0f, shadow.offsetY }), spread), radius, radius }, brush);
+			}
+		}
+
+		auto brush = g.createSolidColorBrush(Colors::White);
+		g.fillRoundedRectangle({ bar, kToolsRadius, kToolsRadius }, brush);
+
+		const auto transform = g.getTransform();
+		const auto tools = drawingToolRects();
+		for (int i = 0; i < drawingToolCount; ++i)
+		{
+			const auto& r = tools[i];
+			if (i == hoveredTool) // Figma's 5% black over white, opaque: this view blends in linear light
+			{
+				brush.setColor(colorFromHex(i == pressedTool ? 0xE6E6E6u : 0xF2F2F2u));
+				g.fillRoundedRectangle({ r, kToolRadius, kToolRadius }, brush);
+			}
+
+			const float inset = (kToolSize - kIconSize) * 0.5f;
+			brush.setColor(Colors::Black);
+			g.setTransform(makeTranslation(r.left + inset, r.top + inset) * transform);
+			drawingTools[i].drawIcon(g, brush);
+			g.setTransform(transform);
+		}
+	}
+
+	// Adds the tool's module in the middle of the view, then has it start editing: as if dropped there and double-clicked.
+	void ContainerViewPanel::useDrawingTool(int tool)
+	{
+		const auto centre = getCenter();
+		const float half = newModuleSize * 0.5f;
+		const auto handle = Presenter()->AddModule(drawingTools[tool].moduleId, { centre.x - half, centre.y - half });
+		if (handle < 0)
+			return;
+
+		Presenter()->RefreshView(); // now, not on the next tick: the module has to be built to start editing
+		if (auto* module = Presenter()->HandleToObject(handle))
+			module->beginEditing();
+	}
+
+	gmpi::ReturnCode ContainerViewPanel::onPointerDown(gmpi::drawing::Point point, int32_t flags)
+	{
+		if (!overDrawingTools(point))
+			return TopView::onPointerDown(point, flags);
+
+		ViewBase::setHover(false);
+		if (flags & static_cast<int32_t>(gmpi::api::PointerFlags::FirstButton))
+		{
+			pressedTool = drawingToolAt(point);
+			if (pressedTool >= 0 && inputHost)
+				inputHost->setCapture();
+
+			hoveredTool = pressedTool;
+			invalidateDrawingTools();
+		}
+		return gmpi::ReturnCode::Handled; // nothing under the bar is clicked, and it has no menu
+	}
+
+	gmpi::ReturnCode ContainerViewPanel::onPointerMove(gmpi::drawing::Point point, int32_t flags)
+	{
+		if (pressedTool >= 0) // a pressed button follows the pointer
+		{
+			setHoveredTool(drawingToolAt(point) == pressedTool ? pressedTool : -1);
+			return gmpi::ReturnCode::Ok;
+		}
+
+		if (!overDrawingTools(point))
+		{
+			setHoveredTool(-1);
+			return TopView::onPointerMove(point, flags);
+		}
+
+		ViewBase::setHover(false); // nothing beneath the bar is under the pointer
+		setHoveredTool(drawingToolAt(point));
+		return gmpi::ReturnCode::Ok;
+	}
+
+	gmpi::ReturnCode ContainerViewPanel::onPointerUp(gmpi::drawing::Point point, int32_t flags)
+	{
+		if (pressedTool >= 0)
+		{
+			const int tool = pressedTool;
+			pressedTool = -1;
+			if (inputHost)
+				inputHost->releaseCapture();
+
+			const int released = drawingToolsShown() ? drawingToolAt(point) : -1;
+			hoveredTool = released;
+			invalidateDrawingTools();
+
+			if (released == tool) // a click
+				useDrawingTool(tool);
+
+			return gmpi::ReturnCode::Ok;
+		}
+
+		if (overDrawingTools(point))
+			return gmpi::ReturnCode::Ok;
+
+		return TopView::onPointerUp(point, flags);
+	}
+
+	gmpi::ReturnCode ContainerViewPanel::setHover(bool isMouseOverMe)
+	{
+		if (!isMouseOverMe)
+			setHoveredTool(-1);
+
+		return TopView::setHover(isMouseOverMe);
+	}
+
+	gmpi::ReturnCode ContainerViewPanel::getToolTip(gmpi::drawing::Point point, gmpi::api::IString* returnString)
+	{
+		if (!overDrawingTools(point))
+			return TopView::getToolTip(point, returnString);
+
+		const int tool = drawingToolAt(point);
+		if (tool < 0 || !returnString)
+			return gmpi::ReturnCode::Unhandled;
+
+		const std::string text = drawingTools[tool].toolTip;
+		returnString->setData(text.data(), static_cast<int32_t>(text.size()));
+		return gmpi::ReturnCode::Ok;
+	}
+
 	void ContainerViewPanel::Refresh(Json::Value* context, std::map<int, SE2::ModuleView*>& guiObjectMap)
 	{
 		skinName_ = (*context)["skin"].asString();
+		presenterShowsDrawingTools = Presenter()->showsDrawingTools();
+		if (!drawingToolsShown())
+			hoveredTool = -1;
 
 		ViewBase::Refresh(context, guiObjectMap);
 	}
@@ -97,6 +367,9 @@ namespace SE2
 #endif
 
 		g.setTransform(originalTransform);
+
+		if (drawingToolsShown() && !renderingThumbnail)
+			renderDrawingTools(g);
 
 		return r;
 	}

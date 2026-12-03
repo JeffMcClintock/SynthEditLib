@@ -249,6 +249,12 @@ namespace SE2
 			pluginDesignerClient_GMPI->onSelected(pselected);
 	}
 
+	void ModuleView::beginEditing()
+	{
+		if (pluginDesignerClient_GMPI && editEnabled())
+			pluginDesignerClient_GMPI->beginEditing();
+	}
+
 	bool GmpiHelper::canDesign() const
 	{
 		return moduleview.parent && moduleview.parent->Presenter() && moduleview.parent->Presenter()->editEnabled();

@@ -1679,7 +1679,9 @@ namespace SE2
 		g.pushAxisAlignedClip(tileRect);
 		g.setTransform(paneToTile * originalTransform);
 
+		renderingThumbnail = true;
 		render(gmpi::drawing::AccessPtr::get(g)); // applies viewTransform, so the tile shows what the pane shows
+		renderingThumbnail = false;
 
 		g.setTransform(originalTransform);
 		g.popAxisAlignedClip();
@@ -2748,8 +2750,7 @@ namespace SE2
 				// Detect brand-new objects that haven't had size calculated yet.
 				if (savedSize.width == 0 && savedSize.height == 0)
 				{
-					const float defaultDimensions = 100;
-					gmpi::drawing::Size defaultSize(defaultDimensions, defaultDimensions);
+					gmpi::drawing::Size defaultSize(newModuleSize, newModuleSize);
 					m->measure(defaultSize, &desired);
 					actualSize = desired;
 					// stick with integer sizes for compatibility.

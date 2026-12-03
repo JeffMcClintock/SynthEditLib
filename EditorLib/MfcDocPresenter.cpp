@@ -30,6 +30,7 @@
 #include "ModulePicker.h"
 #include "ModuleDragAndDropManager.h"
 #include "Dialogs_editor.h"   // BACKLOG S3g: AppHasModuleEditorDialogs()
+#include "ModuleFactory_Editor.h"
 
 MfcDocPresenter::MfcDocPresenter(class CContainer* pcontainer, int view_flag, std::function<void(class CContainer*)> onContainerClosing_, bool selectsView) : MfcDocPresenterBase(pcontainer)
 , viewDirty(true)
@@ -944,6 +945,22 @@ static CPlug4* findOwnValuePin(CSynthEditDocBase* document, int32_t moduleHandle
 		}
 	}
 	return {};
+}
+
+// An editable panel with a Cadmium module on it: one whose category has a "Cadmium" part, e.g. "Experimental/Cadmium".
+bool MfcDocPresenter::showsDrawingTools()
+{
+	if (viewType != CF_PANEL_VIEW || !editEnabled())
+		return false;
+
+	it_doc_ob it(container);
+	for (it.First(); !it.IsDone(); it.Next())
+	{
+		auto* module = dynamic_cast<CUG*>(it.CurrentItem());
+		if (module && (L"/" + GetGroupName(module->getType()) + L"/").find(L"/Cadmium/") != std::wstring::npos)
+			return true;
+	}
+	return false;
 }
 
 // A module editing its own design (synthedit::IDesigner).

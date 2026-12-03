@@ -142,6 +142,8 @@ enum class CableType;
 		// A module storing the default of one of its own GUI pins (synthedit::IDesigner). notify: the edit is
 		// complete, record undo and refresh the views. False where the design can't be edited, which is the default.
 		virtual bool SetPinDefault(int32_t /*moduleHandle*/, int32_t /*pinId*/, int32_t /*size*/, const uint8_t* /*data*/, bool /*notify*/) { return false; }
+		// The panel view's drawing tools (ContainerViewPanel): they add Cadmium modules, so they show where there is one already.
+		virtual bool showsDrawingTools() { return false; }
 		// - HERE --
 	};
 }
