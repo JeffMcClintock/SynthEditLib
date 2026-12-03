@@ -29,6 +29,14 @@ typedef std::list<CDocOb*> DO_LIST;
 bool ExportAsPlugin(CSynthEditDocBase* doc, int autoSave, std::wstring presetsFolder, std::string* errorOut,
                     std::vector<std::pair<std::string, std::string>>* outputsOut, bool useGmpiWrappers);
 
+// What a panel shows behind its modules.
+enum class PanelBackground : int32_t
+{
+	Default, // its skin's background image, tiled
+	Brush,   // a solid colour
+};
+inline constexpr const char* kDefaultBackgroundColor = "FFFFFF"; // a Brush's, until one is chosen
+
 class CContainer : public CUG_with_patches
 {
 	friend class it_doc_ob;
@@ -65,6 +73,9 @@ public:
 	int CountPlugs(EDirection p_direction);
 	void setSkin(SkinInfo* p_skin);
 	SkinInfo* getSkin();
+	// What its panel shows behind its modules (see ModuleEdit.h). Saved only where it isn't the default, so an older document has the default.
+	gmpi_forms::State<PanelBackground> background{ PanelBackground::Default };
+	gmpi_forms::State<std::string> backgroundColor{ kDefaultBackgroundColor }; // a Brush's, as hex, as a colour pin's
 	bool IsImbeddedView(int view_type);
 	void setViewObRect(int p_view_type, gmpi::drawing::RectL& p_rect) override;
 	virtual void offsetViewObRect(int p_view_type, int dx, int dy) override;

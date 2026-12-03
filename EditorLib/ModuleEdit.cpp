@@ -313,6 +313,41 @@ void setPanelRect(CUG* module, gmpi::drawing::RectL rect)
 		document->Application()->CommandManager()->DoCheckpoint(L"Layout", set(before), set(after));
 }
 
+namespace
+{
+	// a field of a container's page, an undo step.
+	template <typename T>
+	void editPage(CContainer* page, gmpi_forms::State<T> CContainer::* field, const T& value, const wchar_t* description)
+	{
+		auto document = page->Document();
+		if (!document || (page->*field).get() == value)
+			return;
+
+		const auto set = [handle = page->Handle(), field](T v)
+			{
+				return [handle, field, v](CSynthEditDocBase* document)
+					{
+						if (auto page = dynamic_cast<CContainer*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle)))
+							(page->*field).set(v);
+					};
+			};
+
+		const auto before = (page->*field).get();
+		(page->*field).set(value);
+		document->Application()->CommandManager()->DoCheckpoint(description, set(before), set(value));
+	}
+}
+
+void setPageBackground(CContainer* page, PanelBackground background)
+{
+	editPage(page, &CContainer::background, background, L"Background");
+}
+
+void setPageBackgroundColor(CContainer* page, const std::string& hex)
+{
+	editPage(page, &CContainer::backgroundColor, hex, L"Background Color");
+}
+
 // a radius of zero is no glow.
 void addGlow(IPlug* radius)
 {

@@ -146,10 +146,8 @@ void PropertiesBrowserView::Body()
 {
 	viewModel.list();
 
-	if (!viewModel.current)
+	if (!viewModel.current && !viewModel.page)
 		return;
-
-	auto& module = *viewModel.current;
 
 	// Column-divider hit target — added to the Form (as its first child, before the
 	// ScrollPortal) so it is hit-tested LAST: the scrolling content gets first refusal, and
@@ -218,6 +216,37 @@ void PropertiesBrowserView::Body()
 			ch = static_cast<wchar_t>(std::towupper(ch));
 		return WStringToUtf8(text);
 	};
+
+	// A page: what its panel shows behind its modules.
+	if (viewModel.page)
+	{
+		auto& page = *viewModel.page;
+		gmpi::ui::Label heading("PAGE", { 0, 0, 0, headingHeight });
+
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
+				, {}
+			);
+			gmpi::ui::Label label("Background");
+			gmpi::ui::ComboBox kind(page.backgrounds, page.background);
+		}
+
+		if (page.hasBrush)
+		{
+			gmpi::ui::Grid row(
+				  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f), rowHeight() } }
+				, {}
+			);
+			gmpi::ui::Label label("Color");
+			gmpi::ui::TextEdit hex(page.color);
+			gmpi::ui::ColorSwatch swatch(page.swatch);
+		}
+
+		return;
+	}
+
+	auto& module = *viewModel.current;
 
 	// Module type heading
 	{
@@ -780,8 +809,8 @@ gmpi::ReturnCode PropertiesBrowserView::render(gmpi::drawing::api::IDeviceContex
 
 	// Column divider: a fixed full-height line over the content, marking the shared
 	// label|value boundary. Invisible when idle, a light grey while the mouse is over it
-	// (matching the scrollbar thumb — the panel's other grabbable chrome). Only a module has the columns.
-	if (viewModel.current)
+	// (matching the scrollbar thumb — the panel's other grabbable chrome). Only a module or a page has the columns.
+	if (viewModel.current || viewModel.page)
 	{
 		const float x = dividerLineX();
 		auto brush = g.createSolidColorBrush(dividerHovered ? currentTheme().scrollbarThumb : gmpi::drawing::Colors::TransparentBlack);

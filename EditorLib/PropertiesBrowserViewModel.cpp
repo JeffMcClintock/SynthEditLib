@@ -308,52 +308,58 @@ PropertiesBrowserViewModel::~PropertiesBrowserViewModel()
 		currentPatchManager->UnRegisterGui2(static_cast<gmpi::api::IParameterObserver*>(this));
 }
 
+void PropertiesBrowserViewModel::showProperties(CDocOb* module, CContainer* shownPage)
+{
+	if (module == currentModule && shownPage == currentPage)
+		return;
+
+	currentModule = module;
+	currentPage = shownPage;
+
+	auto cug = dynamic_cast<CUG*>(currentModule);
+	auto newPm = cug ? cug->get_patch_manager() : nullptr;
+	if (newPm != currentPatchManager)
+	{
+		if (currentPatchManager)
+			currentPatchManager->UnRegisterGui2(static_cast<gmpi::api::IParameterObserver*>(this));
+
+		currentPatchManager = newPm;
+
+		if (currentPatchManager)
+			currentPatchManager->RegisterGui2(static_cast<gmpi::api::IParameterObserver*>(this));
+	}
+
+	// Watch the module's container so the layout States track panel moves/resizes.
+	// Watched regardless of view type (costs nothing); the Layout section binds the
+	// States only when the panel view is showing. A page is watched for its deletion.
+	{
+		Notifier* newContainer = shownPage ? shownPage : (cug ? cug->Container() : nullptr); // main view has null container
+		if (newContainer != layoutContainer)
+		{
+			if (layoutContainer)
+				layoutContainer->UnRegisterObserver(this);
+
+			layoutContainer = newContainer;
+
+			if (layoutContainer)
+				layoutContainer->RegisterObserver(this);
+		}
+	}
+
+	invalidateView();
+}
+
 void PropertiesBrowserViewModel::OnNotify(Notifier* sender, int lHint, void* pHint)
 {
 	switch (lHint)
 	{
 	case OM_SHOW_PROPERTIES:
-	{
-		auto newModule = reinterpret_cast<CDocOb*>(pHint);
+		showProperties(reinterpret_cast<CDocOb*>(pHint), nullptr);
+		break;
 
-		if(newModule == currentModule)
-			return;
-
-		currentModule = newModule;
-
-		auto cug = dynamic_cast<CUG*>(currentModule);
-		auto newPm = cug ? cug->get_patch_manager() : nullptr;
-		if (newPm != currentPatchManager)
-		{
-			if (currentPatchManager)
-				currentPatchManager->UnRegisterGui2(static_cast<gmpi::api::IParameterObserver*>(this));
-
-			currentPatchManager = newPm;
-
-			if (currentPatchManager)
-				currentPatchManager->RegisterGui2(static_cast<gmpi::api::IParameterObserver*>(this));
-		}
-
-		// Watch the module's container so the layout States track panel moves/resizes.
-		// Watched regardless of view type (costs nothing); the Layout section binds the
-		// States only when the panel view is showing.
-		{
-			Notifier* newContainer = cug ? cug->Container() : nullptr; // main view has null container
-			if (newContainer != layoutContainer)
-			{
-				if (layoutContainer)
-					layoutContainer->UnRegisterObserver(this);
-
-				layoutContainer = newContainer;
-
-				if (layoutContainer)
-					layoutContainer->RegisterObserver(this);
-			}
-		}
-
-		invalidateView();
-	}
-	break;
+	case OM_SHOW_PAGE_PROPERTIES:
+		showProperties(nullptr, reinterpret_cast<CContainer*>(pHint));
+		break;
 
 	case OM_BROWSER_FONT_SIZE_CHANGED:
 	{
@@ -430,6 +436,7 @@ void PropertiesBrowserViewModel::OnNotify(Notifier* sender, int lHint, void* pHi
 			// and a repaint driven from inside a destructor is more than removing a
 			// dangling pointer requires.
 			currentModule = nullptr;
+			currentPage = nullptr; // or it is this container
 
 			if (currentPatchManager)
 			{
@@ -550,6 +557,47 @@ void ModuleViewModel::refreshLayout()
 	layoutH.set(panelRectText(shown, PanelRectField::H));
 }
 
+PageViewModel::PageViewModel(const PropertiesBrowserViewModel& browser, CContainer* page)
+	: hasBrush(page->background.get() == PanelBackground::Brush)
+{
+	constexpr auto isDefault = static_cast<int32_t>(PanelBackground::Default);
+	constexpr auto isBrush = static_cast<int32_t>(PanelBackground::Brush);
+	backgrounds.set(std::format("Default={},Brush={}", isDefault, isBrush));
+
+	background.onEntry(browser, page, [page](const int32_t& id)
+		{
+			if (id == isDefault || id == isBrush)
+				setPageBackground(page, static_cast<PanelBackground>(id));
+		});
+	color.onEntry(browser, page, [page](const std::string& text)
+		{
+			if (const auto hex = normalizeHexColor(text); !hex.empty())
+				setPageBackgroundColor(page, hex);
+		});
+	swatch.onEntry(browser, page, [page](const gmpi::drawing::Color& picked) { setPageBackgroundColor(page, colorToHex(picked)); });
+
+	// they follow the page, however it is set. The colour row comes and goes with a Brush: that is a rebuild.
+	backgroundNow.addObserver([this, &browser]
+		{
+			const auto now = backgroundNow.get();
+			background.set(static_cast<int32_t>(now));
+			if ((now == PanelBackground::Brush) != hasBrush && browser.invalidateViewLater)
+				browser.invalidateViewLater();
+		});
+	backgroundNow.setSource(&page->background);
+	background.set(static_cast<int32_t>(page->background.get()));
+
+	colorNow.addObserver([this] { showColor(colorNow.get()); });
+	colorNow.setSource(&page->backgroundColor);
+	showColor(page->backgroundColor.get());
+}
+
+void PageViewModel::showColor(const std::string& hex)
+{
+	color.set(hex);
+	swatch.set(gmpi::drawing::colorFromHexString(normalizeHexColor(hex)));
+}
+
 void PropertiesBrowserViewModel::followLayout()
 {
 	const auto module = dynamic_cast<CUG*>(currentModule);
@@ -562,6 +610,10 @@ void PropertiesBrowserViewModel::list()
 	current.reset();
 	if (auto module = dynamic_cast<CUG*>(currentModule))
 		current.emplace(*this, module);
+
+	page.reset();
+	if (currentPage)
+		page.emplace(*this, currentPage);
 
 	listParameters();
 	listPins();

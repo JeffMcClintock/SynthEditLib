@@ -99,6 +99,15 @@ CContainer::CContainer( Module_Info* p_type ) : CUG_with_patches( p_type )
 	constexpr auto center = SE2::viewDimensions / 2 - 12;
 	constexpr auto size = 12 * 20; // 20 grid squares
 	m_panel_rect = { center - size,center - size,center + size, center + size };
+
+	// its panel draws the new background.
+	const auto changed = [this]()
+		{
+			SetModifiedFlag();
+			NotifyFast(OM_REFRESH_PRESENTERS);
+		};
+	background.addObserver(changed);
+	backgroundColor.addObserver(changed);
 }
 
 CContainer::~CContainer()
@@ -756,9 +765,12 @@ void CContainer::ExportMain(Json::Value& object_json, ExportFormatType targetTyp
 		// Skin.
 		auto skinName = WStringToUtf8(getSkin()->Name);
 
-		// Background Image.
-		gmpi_sdk::MpString returnUri;
-		GmpiResourceManager::Instance()->RegisterResourceUri(Handle(), skinName, "background", "Image", &returnUri); // resource leak, but OK for a hack.
+		// Background Image. A Brush has none.
+		if (background.get() != PanelBackground::Brush)
+		{
+			gmpi_sdk::MpString returnUri;
+			GmpiResourceManager::Instance()->RegisterResourceUri(Handle(), skinName, "background", "Image", &returnUri); // resource leak, but OK for a hack.
+		}
 
 		if (targetType == SAT_SUBCONTROLS_GUI)
 		{
@@ -790,14 +802,23 @@ void CContainer::ExportMain(Json::Value& object_json, ExportFormatType targetTyp
 
 			background_j["handle"] = Document()->uniqueIdDatabase.GenerateUniqueHandleValue();
 			background_j["ignoremouse"] = "true";
+			// the skin's background image, tiled. A Brush is its colour instead.
+			const bool brush = background.get() == PanelBackground::Brush;
 			Json::Value pin_element(Json::objectValue);
 			pin_element["Id"] = 0;
-			pin_element["default"] = "background";
+			pin_element["default"] = brush ? "" : "background";
 			background_j["Pins"].append(pin_element);
 
 			pin_element["Id"] = 1;
 			pin_element["default"] = "1"; // tiled
 			background_j["Pins"].append(pin_element);
+
+			if (brush)
+			{
+				pin_element["Id"] = 3; // Color
+				pin_element["default"] = backgroundColor.get();
+				background_j["Pins"].append(pin_element);
+			}
 
 			auto r = GetPanelRect();
 			if (targetType == SAT_SUBCONTROLS_GUI)
@@ -954,6 +975,12 @@ void CContainer::Import(std::map<int32_t, CUG*>& uniqueIds, tinyxml2::XMLElement
 		auto skinName = moduleElement->Attribute("skin");
 		std::wstring skinNameW = skinName ? Utf8ToWstring(skinName) : L"default3";
 		m_skin = SkinMgr::Instance()->getSkin(skinNameW);
+
+		// an older document has neither: the default.
+		if (const auto kind = moduleElement->Attribute("background"); kind && std::string(kind) == "brush")
+			background.set(PanelBackground::Brush);
+		if (const auto color = moduleElement->Attribute("backgroundColor"))
+			backgroundColor.set(color);
 	}
 
 	// Don't bother exporting children for regular container on structure view.
@@ -1013,6 +1040,12 @@ void CContainer::Export(tinyxml2::XMLElement* moduleElement, ExportFormatType ta
 		Serialise2(helper); // handle
 
 		moduleElement->SetAttribute("skin", WStringToUtf8(m_skin->Name).c_str());
+
+		// what its panel shows behind its modules, where it isn't the default.
+		if (background.get() == PanelBackground::Brush)
+			moduleElement->SetAttribute("background", "brush");
+		if (backgroundColor.get() != kDefaultBackgroundColor)
+			moduleElement->SetAttribute("backgroundColor", backgroundColor.get().c_str());
 	}
 }
 

@@ -5,6 +5,8 @@
 #include "GmpiApiDrawing.h"
 
 class CDocOb;
+class CContainer;
+enum class PanelBackground : int32_t;
 class CUG;
 class CPlug4;
 class IPlug;
@@ -15,6 +17,10 @@ void renameModule(CUG* module, const std::string& name);
 void renamePin(CUG* module, IPlug* pin, const std::wstring& name);
 void editDefault(IPlug* pin, const std::wstring& value);
 void setPanelRect(CUG* module, gmpi::drawing::RectL rect);
+
+// what a container's panel shows behind its modules.
+void setPageBackground(CContainer* page, PanelBackground background);
+void setPageBackgroundColor(CContainer* page, const std::string& hex);
 
 // a Style's glow, by its Glow Radius pin.
 void addGlow(IPlug* radius);

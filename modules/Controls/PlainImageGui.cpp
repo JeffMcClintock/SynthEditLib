@@ -18,6 +18,7 @@ class PlainImageGui final : public PluginEditor, public gmpi::api::IDrawingLayer
 	Pin<std::string> pinFilename;
 	Pin<int32_t> pinStretchMode;
 	Pin<int32_t> pinLayer;
+	Pin<std::string> pinColor; // set: a solid colour in place of the image, as hex (a panel's Brush)
 
 	Bitmap bitmap_;
 	gmpi_helper::ImageMetadata* bitmapMetadata_ = nullptr;
@@ -34,6 +35,13 @@ class PlainImageGui final : public PluginEditor, public gmpi::api::IDrawingLayer
 	{
 		assert(drawingHost);
 		bitmap_ = {};
+
+		if (pinFilename.value.empty()) // a colour instead
+		{
+			drawingHost->invalidateMeasure();
+			redraw();
+			return;
+		}
 
 		// Example: How to load a skin image.
 		ReturnString fullFilename;
@@ -80,6 +88,7 @@ public:
 		pinFilename.onUpdate = [this](PinBase*) { onSetFilename(); };
 		pinStretchMode.onUpdate = [this](PinBase*) { onSetMode(); };
 		pinLayer.onUpdate = [this](PinBase*) { redraw(); };
+		pinColor.onUpdate = [this](PinBase*) { redraw(); };
 	}
 
 	int32_t addRef() override
@@ -124,6 +133,13 @@ public:
 			return ReturnCode::NoSupport;
 
 		Graphics g(drawingContext);
+
+		if (!pinColor.value.empty())
+		{
+			auto brush = g.createSolidColorBrush(colorFromHexString(pinColor.value));
+			g.fillRectangle(Rect{ 0.0f, 0.0f, bounds.right - bounds.left, bounds.bottom - bounds.top }, brush);
+			return ReturnCode::Ok;
+		}
 
 		if (!bitmap_)
 		{
@@ -188,6 +204,7 @@ auto r = gmpi::Register<PlainImageGui>::withXml(R"XML(
 		<Pin name="Filename" datatype="string" default="background" metadata="bmp"/>
 		<Pin name="Stretch Mode" datatype="enum" metadata="Fixed,Tiled,Stretch"/>
 		<Pin name="Layer" datatype="enum" default="-2" metadata="Background=-2,Shadow=-1,Normal=0,Glow=1"/>
+		<Pin name="Color" datatype="string"/>
 	</GUI>
 </Plugin>
 )XML");

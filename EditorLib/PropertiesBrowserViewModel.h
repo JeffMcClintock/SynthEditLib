@@ -19,6 +19,8 @@
 // the edits themselves, each one undo step, are ModuleEdit's and ParameterEdit's.
 
 class ApplicationBase;
+class CContainer;
+enum class PanelBackground : int32_t;
 
 struct ParamObserver
 {
@@ -255,6 +257,26 @@ private:
 	gmpi_forms::StateRef<std::string> nameNow; // the module's name, which 'name' follows
 };
 
+// A container's page, as the browser shows it when nothing on its panel is selected: as a drawing program shows a page.
+struct PageViewModel
+{
+	// what its panel shows behind its modules: an id in 'backgrounds'.
+	ModuleField<int32_t> background;
+	gmpi_forms::State<std::string> backgrounds; // "name=id,..."
+
+	// what the layout depends on: a Brush has a colour. A choice of background has the view rebuilt.
+	const bool hasBrush;
+	ModuleField<std::string> color;           // as hex
+	ModuleField<gmpi::drawing::Color> swatch; // and its swatch
+
+	PageViewModel(const PropertiesBrowserViewModel& browser, CContainer* page);
+
+private:
+	gmpi_forms::StateRef<PanelBackground> backgroundNow; // the page's, which 'background' follows
+	gmpi_forms::StateRef<std::string> colorNow;
+	void showColor(const std::string& hex);
+};
+
 // a module's parameters, in the order they are listed.
 std::multimap<std::wstring, PatchParameter_base*> parametersOf(CUG* module);
 
@@ -304,7 +326,7 @@ struct PropertiesBrowserViewModel : public gmpi_forms::IObservableObject, public
 	// on E61 rather than left implicit.
 	bool shows(const void* module) const
 	{
-		return module && (static_cast<const void*>(currentModule) == module
+		return module && (static_cast<const void*>(currentModule) == module || static_cast<const void*>(currentPage) == module
 			|| std::find(linkedModules.begin(), linkedModules.end(), module) != linkedModules.end());
 	}
 
@@ -317,6 +339,11 @@ struct PropertiesBrowserViewModel : public gmpi_forms::IObservableObject, public
 	// The current module's own fields. None: there is no module.
 	std::optional<ModuleViewModel> current;
 	Notifier* layoutContainer = {}; // the container watched for the module's moves on its panel
+
+	// The page shown: a container's panel, clicked where nothing is. None while a module is shown.
+	CContainer* currentPage = {};
+	// its fields. None: no page is shown.
+	std::optional<PageViewModel> page;
 
 	// The current module's parameters, in the order they are listed.
 	std::list<ParameterViewModel> parameters;
@@ -356,6 +383,7 @@ struct PropertiesBrowserViewModel : public gmpi_forms::IObservableObject, public
 	{
 		ObjectWillChange();
 		current.reset();
+		page.reset();
 		parameters.clear();
 		linkedModules.clear();
 		ownPins = {};
@@ -373,6 +401,9 @@ struct PropertiesBrowserViewModel : public gmpi_forms::IObservableObject, public
 
 private:
 	std::shared_ptr<char> alive = std::make_shared<char>(); // see lifetime()
+
+	// a module, or a page. Neither: the browser is empty.
+	void showProperties(CDocOb* module, CContainer* shownPage);
 
 	// the Layout section came or went: a switch of view, or the module was given its place on the panel. The rebuild waits: an edit may be under way.
 	void followLayout();

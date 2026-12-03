@@ -57,7 +57,13 @@ void MfcDocPresenter::ObjectClicked(int handle, int heldKeys)
 	
 	// click on view itself, or decorative object (like background bitmap).
 	if (0 == (heldKeys & (gmpi_gui_api::GG_POINTER_KEY_SHIFT| gmpi_gui_api::GG_POINTER_KEY_CONTROL)))
+	{
 		container->setAllSelected(false);
+
+		// nothing on the panel: the properties browser shows its page, as a drawing program does.
+		if (handle < 0 && viewType == CF_PANEL_VIEW)
+			container->Document()->Application()->NotifyFast(OM_SHOW_PAGE_PROPERTIES, container);
+	}
 }
 
 void MfcDocPresenter::ObjectSelect(int handle)

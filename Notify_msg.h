@@ -71,6 +71,7 @@
 #define OM_BROWSER_FONT_SIZE_CHANGED    77 // the Browser Font Size preference changed; the two browser panes rebuild
 #define OM_ONCHANGE_CHILD_EMPHASIS      78 // as OM_ONCHANGE_CHILD_COLOUR, but only the pin-trace highlight changed (transient, not content)
 #define OM_SELECTED_VIEW_CHANGED        79 // the document's selected view changed: another container, or structure <-> panel (setSelectedView)
+#define OM_SHOW_PAGE_PROPERTIES         80 // the properties browser shows a container's page: its panel, clicked where nothing is (pHint: the CContainer)
 
 #define OM_USER_1						2000 // thru 3000. UG CAN USE THIS FOR ANYTHING IT WANTS
 
