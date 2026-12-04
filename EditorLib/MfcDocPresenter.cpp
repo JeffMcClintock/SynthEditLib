@@ -1094,7 +1094,7 @@ void MfcDocPresenter::ResizeModule(int handle, int dragNodeX, int dragNodeY, gmp
 }
 
 // The end of a drag-resize: one undo step, with any pin default the module stored to fit its new size (synthedit::IDesigner).
-void MfcDocPresenter::finishResize()
+void MfcDocPresenter::finishResize(const wchar_t* undoName)
 {
 	const int handle = std::exchange(resizingModule, -1);
 	if (handle == -1)
@@ -1152,7 +1152,27 @@ void MfcDocPresenter::finishResize()
 			}
 		};
 	};
-	document->Application()->CommandManager()->DoCheckpoint(L"Resize", set(before, true), set(after, false));
+	document->Application()->CommandManager()->DoCheckpoint(undoName, set(before, true), set(after, false));
+}
+
+// A size the user typed: as a drag to that size.
+bool MfcDocPresenter::ResizeModuleTo(int handle, gmpi::drawing::RectL rect)
+{
+	auto module = dynamic_cast<CUG*>(container->Document()->uniqueIdDatabase.HandleToObjectWithNull(handle));
+	auto moduleView = HandleToObject(handle);
+	if (!module || !moduleView)
+		return false;
+
+	finishResize();
+	resizingModule = handle;
+	rectBeforeResize = module->getViewObRect(viewType);
+
+	const auto sizeBefore = moduleView->pluginSize();
+	module->setViewObRect(viewType, rect);
+	moduleView->userResized(sizeBefore);
+
+	finishResize(L"Layout");
+	return true;
 }
 
 int32_t MfcDocPresenter::onContextMenuLine(CLine2* line, int32_t nodeIndex, int32_t idx)

@@ -11,6 +11,7 @@
 #include "commandMgr.h"
 #include "SuspendDSP.h"
 #include "it_doc_ob.h"
+#include "Notify_msg.h"
 
 // The fast undo steps find everything by handle: an undo past a full snapshot replays them on a reloaded document.
 
@@ -349,6 +350,17 @@ void setPanelRect(CUG* module, gmpi::drawing::RectL rect)
 		};
 
 	const auto before = module->getViewObRect(CF_PANEL_VIEW);
+
+	// a new size: the presenter showing the module resizes it, so one that designs itself stretches to fit.
+	const bool resized = rect.right - rect.left != before.right - before.left || rect.bottom - rect.top != before.bottom - before.top;
+	if (auto container = module->Container(); container && resized)
+	{
+		UserResize resize{ module->Handle(), rect.left, rect.top, rect.right, rect.bottom, false };
+		container->VO_Notify(OM_USER_RESIZE_MODULE, &resize);
+		if (resize.done)
+			return;
+	}
+
 	module->setViewObRect(CF_PANEL_VIEW, rect);
 	const auto after = module->getViewObRect(CF_PANEL_VIEW);
 	if (after != before)

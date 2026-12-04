@@ -72,6 +72,7 @@
 #define OM_ONCHANGE_CHILD_EMPHASIS      78 // as OM_ONCHANGE_CHILD_COLOUR, but only the pin-trace highlight changed (transient, not content)
 #define OM_SELECTED_VIEW_CHANGED        79 // the document's selected view changed: another container, or structure <-> panel (setSelectedView)
 #define OM_SHOW_PAGE_PROPERTIES         80 // the properties browser shows a container's page: its panel, clicked where nothing is (pHint: the CContainer)
+#define OM_USER_RESIZE_MODULE           81 // the user typed a module's panel size: the presenter showing it resizes it, as a drag would (pHint: a UserResize)
 
 #define OM_USER_1						2000 // thru 3000. UG CAN USE THIS FOR ANYTHING IT WANTS
 
@@ -80,6 +81,13 @@ struct handleAndString
 {
 	int handle;
 	const char* text;
+};
+// OM_USER_RESIZE_MODULE
+struct UserResize
+{
+	int handle;
+	int left, top, right, bottom; // the new panel rect
+	bool done;                    // set by the presenter that resized it
 };
 // OM_HOVER_SCOPE_WAVEFORM
 struct handleAndWaveform

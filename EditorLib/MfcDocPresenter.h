@@ -284,7 +284,8 @@ class MfcDocPresenter : public MfcDocPresenterBase, public se_sdk::TimerClient
 	bool storingPinDefault{}; // a module in our view is changing its own pin default
 	int resizingModule = -1;  // being drag-resized, see ResizeModule
 	gmpi::drawing::RectL rectBeforeResize{};
-	void finishResize();
+	void finishResize(const wchar_t* undoName = L"Resize");
+	bool ResizeModuleTo(int handle, gmpi::drawing::RectL rect);
 //	std::unique_ptr<GmpiSdk::ContextMenuHelper::ContextMenuCallbacks> contextMenuCallbacks;
 	bool isDraggingModules{};
   gmpi::drawing::SizeL DraggingModulesOffset = {};
@@ -464,6 +465,11 @@ public:
 		case OM_GUI_PLUG_DEFAULT_CHANGE:
 			if (!storingPinDefault) // the module that made the change shows it already, and a rebuild would end its edit
 				DirtyView();
+			break;
+
+		case OM_USER_RESIZE_MODULE:
+			if (auto resize = static_cast<UserResize*>(pHint); viewType == CF_PANEL_VIEW && !resize->done)
+				resize->done = ResizeModuleTo(resize->handle, { resize->left, resize->top, resize->right, resize->bottom });
 			break;
 
 		case OM_REFRESH_PRESENTERS:
