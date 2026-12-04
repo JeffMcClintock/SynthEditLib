@@ -32,6 +32,7 @@ struct SynthEditConfig
     std::string rego;
     std::string regoname;
     std::string autosavePresetsFolder;   // consumed by export-plugin verb
+    bool exportUseGmpiWrappers = false;  // export-plugin: VST3 from the GMPI wrapper template (Windows/mac opt-in)
 
     // -renderer <cpu|d2d>: pick the drawing backend BEFORE the first render
     // creates the process-lifetime screenshot factory. "cpu" = gmpi_ui's
@@ -121,7 +122,7 @@ namespace synthedit_args_detail
         static const std::vector<std::string_view> names = {
             "quiet", "rescan", "rescanvsts", "samplesfolder", "rego", "regoname",
             "factorysemsfolder", "autosavepresets", "screenshot", "autosavevst",
-            "autosavevst3", "autosavejuce", "autosavegmpi", "upgrade", "autorender",
+            "autosavevst3", "autosavejuce", "autosavegmpi", "gmpiwrappers", "upgrade", "autorender",
             "new", "load", "save-as", "dump", "list-modules", "add-module", "connect",
             "patch-cable", "select", "deselect-all", "set-pin", "render-audio",
             "delete", "pointer-down", "pointer-move", "pointer-up", "hover", "drag",
@@ -251,6 +252,7 @@ inline SynthEditConfig ParseSynthEditArgs(std::vector<std::string_view>& args)
         if (flag == "quiet")     { cfg.quiet = true; continue; }
         if (flag == "rescan")    { cfg.rescanModules = true; continue; }
         if (flag == "rescanvsts"){ cfg.rescanIncludesVsts = true; continue; }
+        if (flag == "gmpiwrappers") { cfg.exportUseGmpiWrappers = true; continue; }
 
         if (i + 1 < args.size())
         {
