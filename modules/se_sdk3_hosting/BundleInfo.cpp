@@ -356,6 +356,14 @@ std::wstring BundleInfo::getResourceFolder()
         return path.substr(0, path.find(L"Contents")) + L"Contents\\Resources\\";
     }
 
+    // A plug-in that is not a bundle (a CLAP) keeps its Resources folder beside its binary, as on Linux.
+    if (!isEditor)
+    {
+        std::error_code ec;
+        if (const auto resources = getBundleContentsFolder() / L"Resources"; se_fs::is_directory(resources, ec))
+            return (resources / L"").wstring();
+    }
+
     return getImbeddedFileFolder();
 #elif defined(__APPLE__)
     std::string result;
