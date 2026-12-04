@@ -14,6 +14,7 @@ class ApplicationBase;
 #define VST_ISSTEREO 0x0002
 #define VST_SE_REGISTERED 0x0004
 #define VST_EXPORT_VST2 0x20
+#define VST_USE_GMPI_WRAPPERS 0x40 // export through the GMPI wrappers (VST3 + CLAP), not se_vst3/se_au
 // RARE CASE OF PLUGIN SENDING TIMEINFO TO HOST
 #define VST_SENDS_TIMEINFO 0x0008
 
