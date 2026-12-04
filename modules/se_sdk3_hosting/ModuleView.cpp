@@ -255,6 +255,13 @@ namespace SE2
 			pluginDesignerClient_GMPI->beginEditing();
 	}
 
+	void ModuleView::userResized(gmpi::drawing::Size from)
+	{
+		const auto to = pluginSize();
+		if (pluginDesignerClient_GMPI && editEnabled() && to != from)
+			pluginDesignerClient_GMPI->onResized(from.width, from.height, to.width, to.height);
+	}
+
 	bool GmpiHelper::canDesign() const
 	{
 		return moduleview.parent && moduleview.parent->Presenter() && moduleview.parent->Presenter()->editEnabled();

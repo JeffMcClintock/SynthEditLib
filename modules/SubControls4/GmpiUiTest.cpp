@@ -4354,6 +4354,27 @@ public:
         return ReturnCode::Ok;
     }
 
+    // IDesignerClient: the path stretches with us. Its origin is our centre, so each point only scales.
+    gmpi::ReturnCode onResized(float fromWidth, float fromHeight, float toWidth, float toHeight) override
+    {
+        if (!designer || fromWidth <= 0.0f || fromHeight <= 0.0f)
+            return ReturnCode::Ok;
+
+        const Size scale{ toWidth / fromWidth, toHeight / fromHeight };
+        for (auto& n : nodes)
+        {
+            for (auto* p : { &n.pos, &n.in, &n.out })
+            {
+                p->x *= scale.width;
+                p->y *= scale.height;
+            }
+        }
+
+        changed();
+        edited = false; // the host ends this gesture
+        return ReturnCode::Ok;
+    }
+
     // Editing, anywhere in our area. Otherwise only the path itself and what its Style paints, or all of our area while
     // there is no path to click on.
     ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override
@@ -4958,6 +4979,8 @@ public:
         startEditing();
         return ReturnCode::Ok;
     }
+
+    gmpi::ReturnCode onResized(float, float, float, float) override { return ReturnCode::Ok; }
 
     // Editing, anywhere in our area. Otherwise only the text itself, or all of our area while there is none to click on.
     ReturnCode hitTest(gmpi::drawing::Point point, int32_t /*flags*/) override

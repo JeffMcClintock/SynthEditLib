@@ -4,6 +4,7 @@
 #include <fstream>
 #include <vector>
 #include <algorithm>
+#include <utility>
 #include <set>
 #include <filesystem>
 #include "helpers/browseto.h"
@@ -655,6 +656,8 @@ void MfcDocPresenter::DragSelection(gmpi::drawing::Size offset)
 
 void MfcDocPresenter::NotDragging()
 {
+	finishResize();
+
 	if (!isDraggingModules)
 		return;
 
@@ -1032,6 +1035,13 @@ void MfcDocPresenter::ResizeModule(int handle, int dragNodeX, int dragNodeY, gmp
 {
 	auto m = dynamic_cast<CUG*>(container->Document()->uniqueIdDatabase.HandleToObjectWithNull(handle));
 
+	if (m && resizingModule != handle)
+	{
+		finishResize();
+		resizingModule = handle;
+		rectBeforeResize = m->getViewObRect(viewType);
+	}
+
 	gmpi::drawing::RectL r;
 	if (m == nullptr) // fix for background image.
 	{
@@ -1081,6 +1091,68 @@ void MfcDocPresenter::ResizeModule(int handle, int dragNodeX, int dragNodeY, gmp
 		gmpi::drawing::RectL rm{ r.left, r.top, r.right, r.bottom };
 		m->setViewObRect(view->getViewType(), rm);
 	}
+}
+
+// The end of a drag-resize: one undo step, with any pin default the module stored to fit its new size (synthedit::IDesigner).
+void MfcDocPresenter::finishResize()
+{
+	const int handle = std::exchange(resizingModule, -1);
+	if (handle == -1)
+		return;
+
+	auto document = container->Document();
+
+	struct PinEdit { int32_t pin; std::wstring before, after; };
+	std::vector<PinEdit> pins;
+	for (auto it = pinDefaultsBeforeGesture.begin(); it != pinDefaultsBeforeGesture.end();)
+	{
+		if (it->first.first != handle)
+		{
+			++it;
+			continue;
+		}
+
+		if (auto plug = findOwnValuePin(document, handle, it->first.second); plug && plug->GetDefault() != it->second)
+			pins.push_back({ it->first.second, it->second, plug->GetDefault() });
+
+		it = pinDefaultsBeforeGesture.erase(it);
+	}
+
+	auto module = dynamic_cast<CUG*>(document->uniqueIdDatabase.HandleToObjectWithNull(handle));
+	if (!module)
+		return;
+
+	// the other views of the container hear of each pin now, as when any design gesture ends (see SetPinDefault).
+	for (auto& p : pins)
+	{
+		auto plug = findOwnValuePin(document, handle, p.pin);
+		plug->SetDefaultQuiet(p.before);
+		storingPinDefault = true;
+		plug->SetDefault(p.after);
+		storingPinDefault = false;
+	}
+
+	const auto before = rectBeforeResize;
+	const auto after = module->getViewObRect(viewType);
+	if (pins.empty() && after == before)
+		return;
+
+	const auto set = [handle, lViewType = viewType, pins](gmpi::drawing::RectL rect, bool undo)
+	{
+		return [=](CSynthEditDocBase* doc)
+		{
+			auto r = rect;
+			if (auto m = dynamic_cast<CUG*>(doc->uniqueIdDatabase.HandleToObjectWithNull(handle)))
+				m->setViewObRect(lViewType, r);
+
+			for (auto& p : pins)
+			{
+				if (auto plug = findOwnValuePin(doc, handle, p.pin))
+					plug->SetDefault(undo ? p.before : p.after);
+			}
+		};
+	};
+	document->Application()->CommandManager()->DoCheckpoint(L"Resize", set(before, true), set(after, false));
 }
 
 int32_t MfcDocPresenter::onContextMenuLine(CLine2* line, int32_t nodeIndex, int32_t idx)

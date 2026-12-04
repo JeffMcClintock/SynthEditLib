@@ -476,7 +476,9 @@ namespace SE2
 		pointPrev.x += snapDelta.width;
 		pointPrev.y += snapDelta.height;
 
+		const auto sizeBefore = module->pluginSize();
 		parent->Presenter()->ResizeModule(getModuleHandle(), currentNodeX, currentNodeY, snapDelta);
+		module->userResized(sizeBefore);
 
 		return gmpi::ReturnCode::Ok;
 	}

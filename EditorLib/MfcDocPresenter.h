@@ -282,6 +282,9 @@ class MfcDocPresenter : public MfcDocPresenterBase, public se_sdk::TimerClient
 	int viewType;
 	std::map<std::pair<int32_t, int32_t>, std::wstring> pinDefaultsBeforeGesture; // by module handle and pin, see SetPinDefault
 	bool storingPinDefault{}; // a module in our view is changing its own pin default
+	int resizingModule = -1;  // being drag-resized, see ResizeModule
+	gmpi::drawing::RectL rectBeforeResize{};
+	void finishResize();
 //	std::unique_ptr<GmpiSdk::ContextMenuHelper::ContextMenuCallbacks> contextMenuCallbacks;
 	bool isDraggingModules{};
   gmpi::drawing::SizeL DraggingModulesOffset = {};

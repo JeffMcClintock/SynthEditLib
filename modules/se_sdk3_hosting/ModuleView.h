@@ -267,6 +267,8 @@ namespace SE2
 	public:
 		void setSelected(bool pselected) override;
 		void beginEditing(); // as a double-click would, where the module designs itself (synthedit::IDesignerClient)
+		gmpi::drawing::Size pluginSize() const { return { getWidth(pluginGraphicsPos), getHeight(pluginGraphicsPos) }; }
+		void userResized(gmpi::drawing::Size from); // the user resized us from this pluginSize(): a module that designs itself may stretch to fit
 		Module_Info* moduleInfo = {};
 
 		std::unique_ptr<GmpiHelper> gmpiHelper;
