@@ -61,7 +61,7 @@ namespace
 	// a capital T with serifs.
 	void drawTextIcon(Graphics& g, const SolidColorBrush& brush)
 	{
-		const Point outline[] =
+		const gmpi::drawing::Point outline[] =
 		{
 			{ 5.0f, 4.5f }, { 19.0f, 4.5f }, { 19.0f, 8.0f }, { 17.5f, 8.0f }, { 17.5f, 6.0f }, { 12.75f, 6.0f }, { 12.75f, 18.0f }, { 15.0f, 18.0f },
 			{ 15.0f, 19.5f }, { 9.0f, 19.5f }, { 9.0f, 18.0f }, { 11.25f, 18.0f }, { 11.25f, 6.0f }, { 6.5f, 6.0f }, { 6.5f, 8.0f }, { 5.0f, 8.0f },
@@ -81,7 +81,7 @@ namespace
 	// a pointer arrow.
 	void drawMoveIcon(Graphics& g, const SolidColorBrush& brush)
 	{
-		const Point outline[] =
+		const gmpi::drawing::Point outline[] =
 		{
 			{ 8.0f, 4.0f }, { 8.0f, 18.6f }, { 11.3f, 15.5f }, { 13.5f, 20.3f }, { 15.6f, 19.4f }, { 13.4f, 14.6f }, { 18.0f, 14.6f },
 		};
@@ -101,8 +101,8 @@ namespace
 	void drawHandIcon(Graphics& g, const SolidColorBrush& brush)
 	{
 		constexpr float knuckles = 12.0f;
-		const Size tip{ 1.25f, 1.25f };
-		const auto over = [&](GeometrySink& sink, Point to) { sink.addArc({ to, tip, 0.0f, SweepDirection::Clockwise, ArcSize::Small }); };
+		const gmpi::drawing::Size tip{ 1.25f, 1.25f };
+		const auto over = [&](GeometrySink& sink, gmpi::drawing::Point to) { sink.addArc({ to, tip, 0.0f, SweepDirection::Clockwise, ArcSize::Small }); };
 
 		auto hand = g.getFactory().createPathGeometry();
 		{
@@ -164,7 +164,7 @@ namespace SE2
 
 	std::vector<gmpi::drawing::Rect> ContainerViewPanel::drawingToolRects() const
 	{
-		std::vector<Rect> tools;
+		std::vector<gmpi::drawing::Rect> tools;
 		const auto bar = drawingToolsRect();
 		for (int i = 0; i < drawingToolCount; ++i)
 		{
