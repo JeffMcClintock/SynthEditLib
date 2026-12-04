@@ -1781,7 +1781,8 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 
 		e.minimum = (std::min)(lo, hi);
 		e.maximum = (std::max)(lo, hi);
-		e.defaultValue = e.minimum + p->getValueNormalised(0) * (e.maximum - e.minimum);
+		const double normalised = p->getValueNormalised(0);
+		e.defaultValue = e.minimum + (lo > hi ? 1.0 - normalised : normalised) * (e.maximum - e.minimum);
 		if (datatype != DT_FLOAT && datatype != DT_DOUBLE)
 			e.defaultValue = std::round(e.defaultValue);
 		e.hasDsp = p->instansiateDsp();
