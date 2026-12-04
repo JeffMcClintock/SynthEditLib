@@ -245,7 +245,14 @@ float MpController::getStoredUIScale()
 	const auto product = JmUnicodeConversions::Utf8ToWstring(BundleInfo::instance()->getPluginInfo().pluginName);
 	const auto str = SettingsFile::GetValue(product, L"PluginUIScale", L"");
 	if (!str.empty())
-		try { return std::stof(str); } catch (...) {}
+	{
+		try
+		{
+			if (const auto scale = std::stof(str); scale >= 0.25f && scale <= 8.0f)
+				return scale;
+		}
+		catch (...) {}
+	}
 	return 1.0f;
 }
 
@@ -823,7 +830,7 @@ std::string MpController::loadNativePresetAnyFormat(const std::wstring& sourceFi
 
 	// Decode .vstpreset/.aupreset by extension so either plugin format can load the
 	// other's presets. Fall back to the format-specific loader for anything else (.fxp).
-	auto xml = NativePresetUtil::ReadAnyFormat(sourceFilename);
+	auto xml = presetXmlFromPayload(NativePresetUtil::ReadAnyFormat(sourceFilename));
 	if (xml.empty())
 		xml = loadNativePreset(sourceFilename);
 
@@ -982,7 +989,7 @@ std::vector< MpController::presetInfo > MpController::scanPresetFolder(platform_
 		{
 			// Decode by extension (.vstpreset or .aupreset) so either plugin format
 			// can read the other's presets.
-			xml = NativePresetUtil::ReadAnyFormat(sourceFilename.wstring());
+			xml = presetXmlFromPayload(NativePresetUtil::ReadAnyFormat(sourceFilename.wstring()));
 		}
 
 		if (!xml.empty())
@@ -1727,15 +1734,7 @@ MpParameter* MpController::createHostParameter(int32_t hostControl)
 		p->datatype_ = DT_FLOAT;
 
 		// Load persisted user preference (per-plugin, not per-preset).
-		float initialVal = 1.0f;
-		const auto productW = JmUnicodeConversions::Utf8ToWstring(BundleInfo::instance()->getPluginInfo().pluginName);
-		const auto stored = SettingsFile::GetValue(productW, L"PluginUIScale", L"");
-		if (!stored.empty())
-		{
-			try { initialVal = std::stof(stored); } catch (...) {}
-			// clamp to sane range
-			if (!(initialVal >= 0.25f && initialVal <= 8.0f)) initialVal = 1.0f;
-		}
+		const float initialVal = getStoredUIScale();
 
 		RawView raw(initialVal);
 		p->setParameterRaw(gmpi::MP_FT_VALUE, (int32_t)raw.size(), raw.data());

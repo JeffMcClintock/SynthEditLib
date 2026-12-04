@@ -379,4 +379,19 @@ std::string generateUUid()
 		}
 		return returnPresetString;
 	}
+
+	int32_t vst2IdFromClassId(const char* classId)
+	{
+		Steinberg::FUID uid;
+		uid.fromRegistryString(classId);
+
+		unsigned char id[4] = { 'A', 'A', 'A', 'A' };
+		const auto& cid = uid.toTUID();
+		for (int i = 0; i < static_cast<int>(sizeof(cid)); ++i)
+			id[i & 3] += cid[i];
+
+		int32_t r{};
+		memcpy(&r, id, sizeof(r));
+		return r;
+	}
 }

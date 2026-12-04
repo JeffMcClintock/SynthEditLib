@@ -263,6 +263,8 @@ public:
 	// the other's presets), falling back to the format-specific loadNativePreset for
 	// anything else (e.g. .fxp).
 	std::string loadNativePresetAnyFormat(const std::wstring& sourceFilename);
+	// What a .vstpreset or .aupreset holds, as preset XML. It is that already, unless the plug-in's DAW state has another form.
+	virtual std::string presetXmlFromPayload(std::string payload) { return payload; }
 	virtual void saveNativePreset(const char* filename, const std::string& presetName, const std::string& xml) = 0;
 	virtual std::wstring getNativePresetExtension() = 0;
 	int getPresetCount()
@@ -318,7 +320,7 @@ public:
 	// Not fired during initial load from disk (the editor reads the value directly at construction time).
 	std::function<void(float newScale)> onPluginUIScaleChanged;
 
-	float getStoredUIScale();
+	static float getStoredUIScale(); // the user's saved Plugin/UIScale, 1 if none
 	void storeUIScale(float scale);
 
 	void ImportPresetXml(const char* filename, int presetIndex = -1);
