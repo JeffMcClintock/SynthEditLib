@@ -1709,7 +1709,7 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 		bool isPrivate{};
 		p->IsPrivate(&isPrivate);
 
-		if (isPrivate || p->GetVstParameterNumber() < 0 || !p->instansiateDsp() || p->isPolyphonic())
+		if (isPrivate || p->GetVstParameterNumber() < 0 || p->isPolyphonic())
 			continue;
 
 		int32_t datatype{};
@@ -1718,11 +1718,76 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 		if (datatype != DT_FLOAT && datatype != DT_DOUBLE && datatype != DT_INT && datatype != DT_BOOL && datatype != DT_ENUM)
 			continue;
 
-		result.push_back({
-			p->GetVstParameterNumber(),
-			JmUnicodeConversions::WStringToUtf8(p->m_short_name),
-			p->getValueNormalised(0)
-			});
+		// Type, range and enum list as parameters.se.xml carries them (PatchParameter_base::ExportXml), so the
+		// DAW sees what se_vst3 shows it. 0..10 is what the runtime assumes where that file gives no range.
+		GmpiParamExport e{ p->GetVstParameterNumber(), JmUnicodeConversions::WStringToUtf8(p->m_short_name), "float" };
+		double lo = 0.0;
+		double hi = 10.0;
+
+		switch (datatype)
+		{
+		case DT_BOOL:
+			e.datatype = "bool";
+			hi = 1.0;
+			break;
+
+		case DT_ENUM:
+			e.datatype = "int";
+			break;
+
+		case DT_INT:
+		{
+			e.datatype = "int";
+
+			if (!p->can_automate())
+				break;
+
+			int metadatatype{};
+			p->GetDatatype(FT_ENUM_LIST, &metadatatype);
+
+			if (metadatatype != DT_TEXT)
+			{
+				lo = p->GetValueInt(FT_RANGE_LO);
+				hi = p->GetValueInt(FT_RANGE_HI);
+			}
+			else if (const auto list = p->GetValueString(FT_ENUM_LIST); !list.empty())
+			{
+				// An enum's value is its position in the list, as MpParameter reads it. Expanded, so "range 1,8" needs no parser.
+				e.datatype = "enum";
+
+				it_enum_list it(list);
+				const int count = it.size();
+				for (int i = 0; i < count; ++i)
+				{
+					if (i)
+						e.enumList += ',';
+					if (it.FindIndex(i))
+						e.enumList += JmUnicodeConversions::WStringToUtf8(it.CurrentItem()->text);
+					e.enumList += '=' + std::to_string(i);
+				}
+				hi = (std::max)(0, count - 1);
+			}
+		}
+		break;
+
+		default:
+			if (p->can_automate())
+			{
+				lo = p->GetValueReal(FT_RANGE_LO);
+				hi = p->GetValueReal(FT_RANGE_HI);
+			}
+			break;
+		}
+
+		e.minimum = (std::min)(lo, hi);
+		e.maximum = (std::max)(lo, hi);
+		e.defaultValue = e.minimum + p->getValueNormalised(0) * (e.maximum - e.minimum);
+		if (datatype != DT_FLOAT && datatype != DT_DOUBLE)
+			e.defaultValue = std::round(e.defaultValue);
+		e.hasDsp = p->instansiateDsp();
+		e.isBypass = datatype == DT_BOOL && p->m_short_name == L"BYPASS"; // se_vst3's rule
+
+		result.push_back(e);
 	}
 
 	std::sort(result.begin(), result.end(), [](const GmpiParamExport& a, const GmpiParamExport& b) { return a.index < b.index; });

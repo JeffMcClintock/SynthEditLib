@@ -46,7 +46,13 @@ struct GmpiParamExport
 {
 	int index;               // DAW parameter index (VST parameter number)
 	std::string name;
-	float defaultNormalized; // patch 0 value, normalized 0..1
+	const char* datatype;    // GMPI datatype: "float", "int", "bool" or "enum"
+	double minimum;          // the DAW's 0..1 runs minimum..maximum, also where SynthEdit's range is inverted
+	double maximum;
+	std::string enumList;    // enum: "name=index,..." for every entry
+	double defaultValue;     // patch 0 value
+	bool hasDsp;             // false: only the panel uses it, the processor has no pin for it
+	bool isBypass;           // the host's bypass control drives it
 };
 
 // True for host-controls whose parameter exists only because a module references it via a pin
