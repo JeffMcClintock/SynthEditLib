@@ -1715,7 +1715,7 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 		int32_t datatype{};
 		p->GetDatatype(FT_VALUE, &datatype);
 
-		if (datatype != DT_FLOAT && datatype != DT_DOUBLE && datatype != DT_INT && datatype != DT_BOOL && datatype != DT_ENUM)
+		if (datatype != DT_FLOAT && datatype != DT_DOUBLE && datatype != DT_INT && datatype != DT_INT64 && datatype != DT_BOOL && datatype != DT_ENUM)
 			continue;
 
 		// Type, range and enum list as parameters.se.xml carries them (PatchParameter_base::ExportXml), so the
@@ -1733,6 +1733,10 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 
 		case DT_ENUM:
 			e.datatype = "int";
+			break;
+
+		case DT_INT64:
+			e.datatype = "int64"; // parameters.se.xml gives it no range, so 0..10 as se_vst3 has it
 			break;
 
 		case DT_INT:
