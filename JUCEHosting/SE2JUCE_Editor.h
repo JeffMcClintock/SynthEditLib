@@ -41,5 +41,7 @@ private:
     int baseWidth = 0;   // JSON-declared width (uiScale = 1.0 baseline)
     int baseHeight = 0;
 
+    void setScaledSize(float uiScale);
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthEditEditor)
 };
