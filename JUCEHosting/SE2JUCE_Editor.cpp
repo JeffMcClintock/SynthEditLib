@@ -51,20 +51,29 @@ SynthEditEditor::SynthEditEditor (SE2JUCE_Processor& p, SeJuceController& pcontr
 		auto rawValue = param->getValueRaw(gmpi::MP_FT_VALUE, 0);
 		uiScale = (float)rawValue;
 	}
-#ifdef _WIN32
-	drawingframe.pluginUIScale = uiScale;
-#endif
-
-	setSize(static_cast<int>(baseWidth * uiScale), static_cast<int>(baseHeight * uiScale));
+	setScaledSize(uiScale);
 
 	// Runtime resize: when HC_PLUGIN_UI_SCALE changes, rescale the JUCE editor.
 	// JUCE bridges setSize() to the host (VST3 / AU) internally.
 	controller.onPluginUIScaleChanged = [this](float newScale) {
-#ifdef _WIN32
-		drawingframe.pluginUIScale = newScale;
-#endif
-		setSize(static_cast<int>(baseWidth * newScale), static_cast<int>(baseHeight * newScale));
+		setScaledSize(newScale);
 	};
+}
+
+// Sizes the editor to the panel as it is drawn at this UI scale.
+void SynthEditEditor::setScaledSize(float uiScale)
+{
+	float drawnScale = uiScale;
+
+#ifdef _WIN32
+	drawingframe.pluginUIScale = uiScale;
+
+	// The view snaps its zoom to whole pixels, so at some scales it draws the panel a little bigger or smaller than asked.
+	// An editor of any other size has its edges cropped, or a gap around them.
+	drawnScale *= SE2::TopView::snapZoom(1.0f, drawingframe.getRasterizationScale());
+#endif
+
+	setSize(juce::roundToInt(baseWidth * drawnScale), juce::roundToInt(baseHeight * drawnScale));
 }
 
 SynthEditEditor::~SynthEditEditor()

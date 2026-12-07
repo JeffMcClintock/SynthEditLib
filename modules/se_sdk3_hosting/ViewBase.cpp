@@ -1469,9 +1469,8 @@ namespace SE2
 
 			// Compute the snapped zoom that calcViewTransform will actually use,
 			// so centerPos keeps the doc point exactly under the mouse.
-			constexpr float gridDips = 12.0f;
 			const float dpiScale = drawingHost ? drawingHost->getRasterizationScale() : 1.0f;
-			const float snappedZoom = std::round(zoomFactor * gridDips * dpiScale) / (gridDips * dpiScale);
+			const float snappedZoom = snapZoom(zoomFactor, dpiScale);
 
 			// Solving view = (doc - centerPos)*zoom + canvasCenter() for the
 			// centre that keeps mouseDocPos under the cursor. canvasCenter()
@@ -1621,11 +1620,8 @@ namespace SE2
 
 	void TopView::calcViewTransform() // keywords: calcViewMatrix, calcTransform, updateTransform, updateViewMatrix
 	{
-		// Quantize zoom so that every 12 DIPs maps to an integer number of physical pixels.
-		constexpr float gridDips = 12.0f;
 		const float dpiScale = drawingHost ? drawingHost->getRasterizationScale() : 1.0f;
-		const float snappedGridPixels = std::round(zoomFactor * gridDips * dpiScale);
-		const float snappedZoom = snappedGridPixels / (gridDips * dpiScale);
+		const float snappedZoom = snapZoom(zoomFactor, dpiScale);
 
 		// canvasCenter() is the pane's MIDPOINT, not half its SIZE -- the
 		// full story (TIDE BACKLOG E42: three runs, two zooms, one constant

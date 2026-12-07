@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <vector>
 #include <memory>
 #include "IViewChild.h"
@@ -411,6 +412,24 @@ bool isIteratingChildren = false;
 
 		// Pan or zoom changed (e.g. so a thumbnail of the visible area can follow).
 		std::function<void()> onViewTransformChanged;
+
+		// The zoom a view draws at: the one asked for, moved to where every 12 DIPs covers a whole number of pixels.
+		// rasterizationScale is pixels per DIP (IDrawingHost::getRasterizationScale).
+		static float snapZoom(float zoom, float rasterizationScale)
+		{
+			constexpr float gridDips = 12.0f;
+			return std::round(zoom * gridDips * rasterizationScale) / (gridDips * rasterizationScale);
+		}
+
+		// The pixels a document of sizeDips covers when drawn at that zoom: the size of a window it fills exactly.
+		static gmpi::drawing::SizeL snappedPixelSize(gmpi::drawing::Size sizeDips, float zoom, float rasterizationScale)
+		{
+			const float pixelsPerDip = snapZoom(zoom, rasterizationScale) * rasterizationScale;
+			return {
+				static_cast<int32_t>(std::lround(sizeDips.width * pixelsPerDip)),
+				static_cast<int32_t>(std::lround(sizeDips.height * pixelsPerDip))
+			};
+		}
 
 		// Pan/zoom API. All four funnel through calcViewTransform() + updateScrollBars().
 		void setZoomFactor(float newZoomFactor)
