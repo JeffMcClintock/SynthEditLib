@@ -34,7 +34,6 @@ build_gmpi_plugin(
         RectangleGui.cpp
         TextEntry4Gui.h
         TextEntry4Gui.cpp
-        StructureGroupGui.cpp
         TextSubcontrol.h
         TextSubcontrol.cpp
         VectorRingGui.cpp
