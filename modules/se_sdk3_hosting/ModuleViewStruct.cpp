@@ -2083,9 +2083,12 @@ namespace SE2
 
 	void ModuleViewStructBase::render(Graphics& g)
 	{
-		// Grey backing so a module that draws little or nothing is still visible.
-		const Rect r(0, 0, getWidth(bounds_), getHeight(bounds_));
-		g.fillRoundedRectangle({ r, 2.f, 2.f }, g.createSolidColorBrush(Colors::Gray));
+		// Grey square so a module with no graphics of its own is still visible.
+		if (!pluginGraphics && !pluginGraphics_GMPI)
+		{
+			const Rect r(0, 0, getWidth(bounds_), getHeight(bounds_));
+			g.fillRoundedRectangle({ r, 2.f, 2.f }, g.createSolidColorBrush(Colors::Gray));
+		}
 
 		ModuleViewPanel::render(g);
 	}
