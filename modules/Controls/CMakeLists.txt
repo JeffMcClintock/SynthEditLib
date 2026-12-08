@@ -23,6 +23,7 @@ gmpi_plugin(
 	  VUMeterGui.cpp
 	  BarLEDMeterGui.cpp
 	  PostItGui.cpp
+	  StructureGroupGui.cpp
 	  TextEntryGui.cpp
 	  TextEntry.cpp
       LabelGui.cpp

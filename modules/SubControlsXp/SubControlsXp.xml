@@ -73,13 +73,6 @@
     </GUI>
   </Plugin>
   
-  <Plugin id="SE Structure Group2" name="Structure Group" category="Controls" graphicsApi="GmpiGui">
-    <GUI graphicsApi="GmpiGui" DisplayOnPanel="false">
-      <Pin name="Text" datatype="string" default="Structure Group" isMinimised="true"/>
-      <Pin name="Color" datatype="string" default="40575CDB" isMinimised="true"/>
-    </GUI>
-  </Plugin>
-  
   <Plugin id="SE Vector Knob2" name="Vector Knob B" category="Sub-Controls">
     <GUI graphicsApi="GmpiGui">
       <Pin name="Animation Position" datatype="float" />
