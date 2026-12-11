@@ -1133,6 +1133,7 @@ void CModuleFactory::initialise_synthedit_modules(bool passFalse)
 	INIT_STATIC_FILE(LabelGui);
 	INIT_STATIC_FILE(KnobGui);
 	INIT_STATIC_FILE(PlainImageGui2);
+	INIT_STATIC_FILE(Rectangle2Gui);
 	INIT_STATIC_FILE(UserSettingText_Gui);
 	INIT_STATIC_FILE(Converters_GUI)
 	INIT_STATIC_FILE(FloatScaler2Gui);

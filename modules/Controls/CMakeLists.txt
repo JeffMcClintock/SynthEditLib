@@ -17,6 +17,7 @@ gmpi_plugin(
 	  BumpGui.cpp
 	  PanelGroupGui.cpp
       PlainImageGui.cpp
+	  Rectangle2Gui.cpp
 	  ${GMPI_UI_SDK}/helpers/ImageCache.cpp
 	  ${GMPI_UI_SDK}/helpers/ImageMetadata.cpp
 	  ${GMPI_UI_SDK}/helpers/Timer.cpp

@@ -138,7 +138,7 @@
     </GUI>
   </Plugin>
 
-  <Plugin id="SE Rectangle XP" name="Rectangle" category="Sub-Controls" graphicsApi="GmpiGui">
+  <Plugin id="SE Rectangle XP" name="Rectangle" category="Old" graphicsApi="GmpiGui">
     <GUI>
       <Pin name="Corner Radius" datatype="float" default="10" isMinimised="true" />
       <Pin name="Top Left" datatype="bool" default="1" isMinimised="true" />
