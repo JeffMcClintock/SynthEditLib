@@ -611,6 +611,7 @@ ${srcs}
 modules/Controls/KnobGui.cpp
 modules/Controls/LabelGui.cpp
 modules/Controls/PlainImageGui.cpp
+modules/Controls/Rectangle2Gui.cpp
 modules/Converters/FloatScaler2Gui.cpp
 modules/PatchMemory/PatchMemoryBoolGui.h
 modules/PatchMemory/PatchMemoryFloatGui.h
