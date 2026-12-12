@@ -1477,11 +1477,11 @@ void PropertiesBrowser::Body()
 				gmpi::ui::ToggleSwitch t3("Stateful"             , p->isStateful           );
 			}
 
-			// MIDI Automation row (numeric only). Live-updates via MidiAutomationToString:
+			// MIDI Automation row (numeric, and a list: the CC picks an item). Live-updates via MidiAutomationToString:
 			// every FT_AUTOMATION write (menu Learn/Unlearn, the MIDI dialog, and the DSP's
 			// "lern" message when a controller is detected) calls UpdateGui(FT_AUTOMATION),
 			// which routes through setParameter to the converter; text2 repaints on change.
-			if (isNumeric((EPlugDataType)datatype))
+			if (isNumeric((EPlugDataType)datatype) || DT_ENUM == datatype)
 			{
 				gmpi::ui::Grid midiRow(
 					  { .gap = lineSpacing(), .auto_rows = rowHeight(), .auto_flow = eAutoFlow::columns, .column_widths = { labelColumnWidth, fr(1.0f) } }
