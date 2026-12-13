@@ -751,6 +751,7 @@ gmpi::ui::builder::View* PropertiesBrowser::createParameterFieldEditorView(
 		// one-way (model -> UI) binding of the parameter value to the combo; the selection
 		// is saved via validateAndSave.
 		viewModel.more_converters[handleField(p, fieldType)] = std::make_unique<ParamToState<int32_t>>(combo->enum_value, p, fieldType);
+		p->UpdateGui(fieldType); // set initial value from model, else the combo shows the first item.
 		combo->validateAndSave = [p, fieldType](int32_t selectedId)
 			{
 				p->SetValue(RawView(selectedId), fieldType);
