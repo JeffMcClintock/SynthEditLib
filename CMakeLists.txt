@@ -249,6 +249,13 @@ ${se_sdk_hosting_folder}/IGuiHost2.h
 ${se_sdk_hosting_folder}/IGuiHost2.cpp
 ${se_sdk_hosting_folder}/Controller.h
 ${se_sdk_hosting_folder}/Controller.cpp
+# Controller.cpp uses DawPreset, so its definition has to be reachable from this
+# archive: any link that happens to load Controller.o (e.g. for a libc++ template
+# it instantiates) otherwise fails with undefined DawPreset symbols. Targets that
+# also list this file themselves are unaffected - their own object wins and the
+# archive member is never loaded.
+${se_sdk_hosting_folder}/ProcessorStateManager.h
+${se_sdk_hosting_folder}/ProcessorStateManager.cpp
 ${se_sdk_hosting_folder}/MpParameter.h
 ${se_sdk_hosting_folder}/MpParameter.cpp
 ${se_sdk_hosting_folder}/GmpiResourceManager.h
