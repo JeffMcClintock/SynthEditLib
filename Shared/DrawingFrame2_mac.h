@@ -15,6 +15,10 @@ struct UniversalFactory : public gmpi::api::IUnknown
     {
         se::registerBundledFonts();
 
+        // Hand them to CoreText now, not on the first GMPI text format: the
+        // legacy SDK3 factory resolves families through NSFontManager and
+        // never passes through the GMPI backend's own lazy registration.
+        gmpi::cocoa::registerBundledFontsWithCoreText();
     }
 
     // dispatch queries to correct factory
