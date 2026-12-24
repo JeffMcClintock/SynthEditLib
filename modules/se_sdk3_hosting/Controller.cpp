@@ -1498,25 +1498,34 @@ void MpController::OnSetHostControl(int hostControl, int32_t paramField, int32_t
                 const auto presetFolder = BundleInfo::instance()->getPresetFolder();
                 CreateFolderRecursive(presetFolder);
 
-				// default extension is the first one.
-				if (getNativePresetExtension() == L"vstpreset")
+				// default extension is the first one: the plugin's native format
+				// (xmlpreset for GMPI-wrapper plugins), then the others, least-relevant last.
 				{
-					nativeFileDialog.AddExtension("vstpreset", "VST3 Preset");
-				}
-				else
-				{
-					nativeFileDialog.AddExtension("aupreset", "Audio Unit Preset");
-				}
-                nativeFileDialog.AddExtension("xmlpreset", "XML Preset");
+					struct PresetFormat { const wchar_t* extension; const char* description; };
+					const PresetFormat formats[] =
+					{
+						{ L"vstpreset", "VST3 Preset" },
+						{ L"aupreset",  "Audio Unit Preset" },
+						{ L"xmlpreset", "XML Preset" },
+					};
 
-				// least-relevant option last
-				if (getNativePresetExtension() == L"vstpreset")
-				{
-					nativeFileDialog.AddExtension("aupreset", "Audio Unit Preset");
-				}
-				else
-				{
-					nativeFileDialog.AddExtension("vstpreset", "VST3 Preset");
+					const auto nativeExtension = getNativePresetExtension();
+
+					for (const auto& f : formats)
+					{
+						if (nativeExtension == f.extension)
+							nativeFileDialog.AddExtension(WStringToUtf8(f.extension), f.description);
+					}
+
+					// xmlpreset next, since every format can read and write it. Native DAW formats after.
+					if (nativeExtension != L"xmlpreset")
+						nativeFileDialog.AddExtension("xmlpreset", "XML Preset");
+
+					for (const auto& f : formats)
+					{
+						if (nativeExtension != f.extension && std::wstring(L"xmlpreset") != f.extension)
+							nativeFileDialog.AddExtension(WStringToUtf8(f.extension), f.description);
+					}
 				}
                 nativeFileDialog.AddExtension("*", "All Files");
 
@@ -1994,9 +2003,6 @@ void MpController::OnFileDialogComplete(int patchCommand, int32_t result)
 			break;
 
 		case 3:	// Save Preset
-			if (isXmlPreset)
-				ExportPresetXml(fullpath.c_str());
-			else
 			{
 				// Update preset name and category, so filename matches name in browser (else very confusing).
 				std::wstring r_file, r_path, r_extension;
@@ -2027,7 +2033,11 @@ void MpController::OnFileDialogComplete(int patchCommand, int32_t result)
 					}
 				}
 
-				saveNativePreset(fullpath.c_str(), WStringToUtf8(r_file), getPreset()->toString(BundleInfo::instance()->getPluginId()));
+				// The name is updated above for every format, so the file never carries the previous preset's name.
+				if (isXmlPreset)
+					ExportPresetXml(fullpath.c_str());
+				else
+					saveNativePreset(fullpath.c_str(), WStringToUtf8(r_file), getPreset()->toString(BundleInfo::instance()->getPluginId()));
 
 				ScanPresets();
 				UpdatePresetBrowser();
@@ -2041,7 +2051,7 @@ void MpController::OnFileDialogComplete(int patchCommand, int32_t result)
 
 						for (int32_t i = 0; i < presets.size(); ++i)
 						{
-							if (presets[i].name == nameU && presets[i].category == "User")
+							if (presets[i].name == nameU && (presets[i].category == "User" || presets[i].filename == Utf8ToWstring(fullpath)))
 							{
 								p->setParameterRaw(gmpi::FieldType::MP_FT_VALUE, RawView(i));
 
