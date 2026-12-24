@@ -256,13 +256,19 @@ int32_t Image2GuiXp::onPointerMove(int32_t flags, GmpiDrawing_API::MP1_POINT poi
 
 		default:
 		{
-			if( getMouseResponse() == 0 ) // moving mouse up or right increments 'pos'
+			switch( getMouseResponse() )
 			{
+			case (int)ImageMetadata::MouseResponse::Vertical: // moving mouse up or right increments 'pos'
 				new_pos = getAnimationPos() - coarseness * (float)offset.y;
-			}
-			else
-			{
+				break;
+
+			case (int)ImageMetadata::MouseResponse::ReverseVertical: // moving mouse down increments 'pos' (skin: "mouse_response reverse_vertical")
+				new_pos = getAnimationPos() + coarseness * (float)offset.y;
+				break;
+
+			default:
 				new_pos = getAnimationPos() + coarseness * (float)offset.x;
+				break;
 			}
 
 			//			_RPT1(_CRT_WARN, "CMyBmpCtrl3 <- %f\n", new_pos );
