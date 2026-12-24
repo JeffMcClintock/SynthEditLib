@@ -1235,12 +1235,19 @@ void FileToString(const platform_string& path, std::string& buffer)
 // Works only if user has permissions.
 bool CreateFolderRecursive(std::wstring folderPath)
 {
+	// An empty path makes create_directories throw, which aborts a DAW when it escapes a plugin.
+	if (folderPath.empty())
+		return false;
+
 	se_fs::path path(folderPath);
 
-	assert(!folderPath.empty());
 	assert(path.is_absolute());
 
-	return se_fs::create_directories(path);
+	// Non-throwing: no permission, read-only volume etc. report failure rather than crash the host.
+	// true = the folder exists afterward (create_directories alone returns false for one that already did).
+	std::error_code ec;
+	se_fs::create_directories(path, ec);
+	return !ec && se_fs::is_directory(path, ec);
 
 #if 0 // old way
 	vector<wstring> paths;

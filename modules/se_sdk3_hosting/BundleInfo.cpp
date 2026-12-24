@@ -964,4 +964,33 @@ void BundleInfo::initPluginInfo()
             presetFolder = result.wstring() + Utf8ToWstring(info_.vendorName) + L"/"+ pluginName + L"/";
          }
     }
+
+    // Default preset folder, for plugin formats that don't set their own (the GMPI
+    // plugin behind the wrappers, i.e. every Linux export). Without it the preset
+    // browser has nowhere to scan and 'Save Preset' has no folder to create.
+    // The VST3 factory and SE2JUCE overwrite this later with the same or their own location.
+    // Same place ExportAsPlugin writes the factory *.vstpreset files, the VST3 user preset location:
+    // Windows: [MyDocuments]/VST3 Presets/$COMPANY/$PLUGIN-NAME/
+    // Linux:   $HOME/.vst3/presets/$COMPANY/$PLUGIN-NAME/
+    // https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical+Documentation/Locations+Format/Preset+Locations.html
+    if (presetFolder.empty() && !info_.vendorName.empty() && !info_.pluginName.empty())
+    {
+        const auto root = getUserDocumentFolder();
+        if (!root.empty())
+        {
+            presetFolder =
+            (
+#if defined(__APPLE__)
+                root / "Library" / "Audio" / "Presets"
+#elif defined(__linux__)
+                root / ".vst3" / "presets"
+#else
+                root / "VST3 Presets"
+#endif
+                / se_fs::path(Utf8ToWstring(info_.vendorName))
+                / se_fs::path(Utf8ToWstring(info_.pluginName))
+                / ""    // trailing slash
+            ).wstring();
+        }
+    }
 }
