@@ -1718,10 +1718,21 @@ std::vector<GmpiParamExport> CPatchManager::ExportGmpiParameters()
 		if (datatype != DT_FLOAT && datatype != DT_DOUBLE && datatype != DT_INT && datatype != DT_BOOL && datatype != DT_ENUM)
 			continue;
 
+		// A reversed range (RangeMinimum > RangeMaximum) is flipped on its way to and from the DAW
+		// (MpParameterGmpi::convertNormalized in the controller, adjustNormalisedForDaw in the engine),
+		// so the default the DAW seeds the processor with must be flipped too. Else a fresh instance
+		// sounds inverted relative to the panel.
+		float defaultNormalized = p->getValueNormalised(0);
+		if ((datatype == DT_FLOAT || datatype == DT_DOUBLE || datatype == DT_INT)
+			&& p->GetValueReal(FT_RANGE_LO) > p->GetValueReal(FT_RANGE_HI))
+		{
+			defaultNormalized = 1.0f - defaultNormalized;
+		}
+
 		result.push_back({
 			p->GetVstParameterNumber(),
 			JmUnicodeConversions::WStringToUtf8(p->m_short_name),
-			p->getValueNormalised(0)
+			defaultNormalized
 			});
 	}
 
