@@ -615,8 +615,62 @@ void CPatchManager::TransferPatchData(CPatchManager* destPatchManager)
 
 		if (p->instansiateDsp()) // ignore host-generated (but not non-stateful like scope3).
 		{
+			// Patch cables are never shifted as a whole list: each cable belongs to the most local patch
+			// manager that owns both its ends. Redistribute them whether or not the destination already has
+			// a cable list. (During export the plugin container gets a fresh patch manager that has none,
+			// and skipping that case left every cable behind in "Main", missing from the exported plugin.)
+			if(HC_PATCH_CABLES == p->hostControlId_)
+			{
+				auto& db = Container()->Document()->uniqueIdDatabase;
+				const auto patchCount = p->getPatchCount();
+				for(int patch = 0; patch < patchCount; ++patch)
+				{
+					// get current cable list.
+					RawView raw = p->GetValue(FT_VALUE, 0, patch);
+					SE2::PatchCables cableList(raw);
+
+					SE2::PatchCables myCablesNew;
+					bool updated = false;
+
+					// make connections
+					for(auto& c : cableList.cables)
+					{
+						auto from = dynamic_cast<CUG*>(db.HandleToObject(c.fromUgHandle));
+						auto to = dynamic_cast<CUG*>(db.HandleToObject(c.toUgHandle));
+
+						if(!from || !to)
+							continue;
+
+						// Patch cables belong to the most local patch manager
+						if(from->get_patch_manager() != this && from->get_patch_manager() == to->get_patch_manager())
+						{
+							// move cable to it's correct patchmanager
+							updated = true;
+
+							auto destParam = from->get_patch_manager()->GetHostGeneratedParameter(HC_PATCH_CABLES, true, {});
+							RawView raw2 = destParam->GetValue(FT_VALUE, 0, patch);
+							SE2::PatchCables cableList2(raw2);
+							cableList2.push_back(c);
+
+							auto temp = cableList2.Serialise();
+							destParam->SetValue(RawView(temp), FT_VALUE, 0, patch);
+						}
+						else
+						{
+							// keep cable, it's in the correct patchmanager
+							myCablesNew.push_back(c);
+						}
+					}
+
+					if(updated)
+					{
+						auto localToPreventTrashedReturnValue = myCablesNew.Serialise();
+						p->SetValue(RawView(localToPreventTrashedReturnValue), FT_VALUE, 0, patch);
+					}
+				}
+			}
 			// during export-plugins only: shift host-controls like MPE-mode if they are not already present in the plugin container. (else they get missed).
-			if(p->hostControlId_ != HC_NONE)
+			else if(p->hostControlId_ != HC_NONE)
 			{
 				// does destination already have this HC?
 				auto dest_host_control = destPatchManager ? destPatchManager->GetHostGeneratedParameter(p->hostControlId_, false, destPatchManager->m_container) : nullptr;
@@ -624,60 +678,6 @@ void CPatchManager::TransferPatchData(CPatchManager* destPatchManager)
 				{
 					// destination didn't have it, just shift it.
 					new_pm = destPatchManager;
-				}
-				else
-				{
-					// destination did have it. might need to merge some host-controls.
-					if(HC_PATCH_CABLES == p->hostControlId_)
-					{
-						auto& db = Container()->Document()->uniqueIdDatabase;
-						const auto patchCount = p->getPatchCount();
-						for(int patch = 0; patch < patchCount; ++patch)
-						{
-							// get current cable list.
-							RawView raw = p->GetValue(FT_VALUE, 0, patch);
-							SE2::PatchCables cableList(raw);
-
-							SE2::PatchCables myCablesNew;
-							bool updated = false;
-
-							// make connections
-							for(auto& c : cableList.cables)
-							{
-								auto from = dynamic_cast<CUG*>(db.HandleToObject(c.fromUgHandle));
-								auto to = dynamic_cast<CUG*>(db.HandleToObject(c.toUgHandle));
-
-								if(!from || !to)
-									continue;
-
-								// Patch cables belong to the most local patch manager
-								if(from->get_patch_manager() != this && from->get_patch_manager() == to->get_patch_manager())
-								{
-									// move cable to it's correct patchmanager
-									updated = true;
-
-									auto destParam = from->get_patch_manager()->GetHostGeneratedParameter(HC_PATCH_CABLES, true, {});
-									RawView raw2 = destParam->GetValue(FT_VALUE, 0, patch);
-									SE2::PatchCables cableList2(raw2);
-									cableList2.push_back(c);
-
-									auto temp = cableList2.Serialise();
-									destParam->SetValue(RawView(temp), FT_VALUE, 0, patch);
-								}
-								else
-								{
-									// keep cable, it's in the correct patchmanager
-									myCablesNew.push_back(c);
-								}
-							}
-
-							if(updated)
-							{
-								auto localToPreventTrashedReturnValue = myCablesNew.Serialise();
-								p->SetValue(RawView(localToPreventTrashedReturnValue), FT_VALUE, 0, patch);
-							}
-						}
-					}
 				}
 			}
 			else
