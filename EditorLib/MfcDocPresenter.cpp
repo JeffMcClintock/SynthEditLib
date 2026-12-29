@@ -308,16 +308,30 @@ bool MfcDocPresenterBase::AddConnector(int32_t fromModule, int fromPin, int32_t 
     return true;
 }
 
+// Patch cables are found through the document, not the view: a view holds only the
+// modules it is showing, and there is none at all when running headless (SynthEditCL).
+static CDocOb* patchCableModule(CContainer* container, int32_t handle)
+{
+	return dynamic_cast<CDocOb*>(container->Document()->uniqueIdDatabase.HandleToObjectWithNull(handle));
+}
+
+// The patch manager a view of the module's container presents (see GetPatchManager()).
+static CPatchManager* patchCableModulePatchManager(CDocOb* module)
+{
+	auto parent = module->Container();
+	return parent ? parent->get_patch_manager() : module->get_patch_manager();
+}
+
 bool MfcDocPresenter::AddPatchCable(int32_t fromModule, int fromPin, int32_t toModule, int toPin, int colorIndex, bool placeAtBack)
 {
-	auto fromUg = HandleToObject(fromModule);
-	auto toUg = HandleToObject(toModule);
+	auto fromUg = patchCableModule(container, fromModule);
+	auto toUg = patchCableModule(container, toModule);
 
 	if (fromUg == nullptr || toUg == nullptr)
 		return false;
 
-	auto fromType = fromUg->getModuleType();
-	auto toType = toUg->getModuleType();
+	auto fromType = fromUg->getType();
+	auto toType = toUg->getType();
 
 	if (fromType == nullptr || toType == nullptr)
 		return false;
@@ -350,8 +364,8 @@ bool MfcDocPresenter::AddPatchCable(int32_t fromModule, int fromPin, int32_t toM
 	// Get "lowest" common PatchManager
 	IGuiHost2* patchManager = nullptr;
 	{
-		auto pm1 = fromUg->Presenter()->GetPatchManager();
-		auto pm2 = toUg->Presenter()->GetPatchManager();
+		auto pm1 = patchCableModulePatchManager(fromUg);
+		auto pm2 = patchCableModulePatchManager(toUg);
 
 		// If possible use nested patch manager, so cable is owned by instrument.
 		if (pm1 == pm2)
@@ -396,14 +410,14 @@ void MfcDocPresenter::RemovePatchCable(int32_t fromModule, int fromPin, int32_t 
 	// Get "lowest" common PatchManager
 	IGuiHost2* patchManager = nullptr;
 	{
-		auto fromUg = HandleToObject(fromModule);
-		auto toUg = HandleToObject(toModule);
+		auto fromUg = patchCableModule(container, fromModule);
+		auto toUg = patchCableModule(container, toModule);
 
 		if (fromUg == nullptr || toUg == nullptr)
 			return;
 
-		auto pm1 = fromUg->Presenter()->GetPatchManager();
-		auto pm2 = toUg->Presenter()->GetPatchManager();
+		auto pm1 = patchCableModulePatchManager(fromUg);
+		auto pm2 = patchCableModulePatchManager(toUg);
 
 		// If possible use nested patch manager, so cable is owned by instrument.
 		if (pm1 == pm2)
