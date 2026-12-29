@@ -55,7 +55,16 @@ namespace SE2
 			{
 				auto moduleInfo = moduleDb.GetById(JmUnicodeConversions::Utf8ToWstring(typeName));
 
-				if (moduleInfo && !moduleInfo->hasVisiblePins() ) //typeName == "SE Structure Group2")
+				// Every module view reads its pins from moduleInfo, so a type the module database
+				// lacks can't be drawn. The document's exporters must not hand us one: a module
+				// whose stock replacement is missing exports under its own type instead (see
+				// Ctl_Slider::Export). Loud in a debug build; in release the rest of the
+				// document still opens.
+				assert(moduleInfo && "structure view given a module type that is not in the module database");
+				if (!moduleInfo)
+					continue;
+
+				if (!moduleInfo->hasVisiblePins() ) //typeName == "SE Structure Group2")
 					module = std::make_unique<ModuleViewStructBase>(&module_json, this, guiObjectMap); // ModuleViewPanel + the structure view's CPU meter
 				else
 					module = std::make_unique<ModuleViewStruct>(&module_json, this, guiObjectMap);

@@ -118,8 +118,14 @@ void Ctl_Slider::Export(Json::Value& module_element, ExportFormatType targetType
 
 	CUG::Export(module_element, targetType);
 
+	// Shown as its GMPI-GUI replacement. If that stock module is missing (which
+	// FlagRequiredModuleForExport reports) keep our own type instead: a broken install
+	// should still open the document, with this module visible and editable in the
+	// structure view. A type the view can't find would lose the module, or crash.
+	if (!FlagRequiredModuleForExport(L"SE Slider"))
+		return;
+
 	module_element["type"] = "SE Slider";
-	FlagRequiredModuleForExport(L"SE Slider");
 
 	IPlug* p = GetPlug(L"Appearance");
 	int disp_type = 0;
