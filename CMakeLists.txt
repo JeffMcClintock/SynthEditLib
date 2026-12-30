@@ -832,6 +832,17 @@ endif()
 
 add_library(${PROJECT_NAME} STATIC ${sdk_srcs} ${srcs} ${srcs_json} ${srcs_modules_internal} ${srcs_xml} ${srcs_gmpi_forms} $<TARGET_OBJECTS:dspfilters_objs>)
 
+# The FIR oversampling filters are plain float dot products (see SincFilter.cpp), and
+# a compiler may only vectorise a float sum when it is allowed to reorder the adds.
+# MSVC gets that from /fp:fast and Apple from SynthEdit's tree-wide flags; Linux has
+# neither, and without them these loops ran ~2.3x slower under GCC. Same safe subset
+# as Apple (no -ffinite-math-only), but per-source: on Linux the flags tree-wide move
+# seven dsp_tests renders off their references (MIDICV_chain by -35 dB).
+if(NOT MSVC)
+  set_source_files_properties(SincFilter.cpp ug_oversampler.cpp ug_oversampler_out.cpp
+    PROPERTIES COMPILE_OPTIONS "-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math;-freciprocal-math")
+endif()
+
 # BACKLOG S1b -- see EditorLib/CMakeLists.txt for the full rationale. The option
 # is declared there; this target compiles Module_Info3.cpp and
 # xp_dynamic_linking.cpp, so the define has to reach here too. PUBLIC so every
