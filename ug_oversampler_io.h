@@ -115,6 +115,7 @@ class UpsamplingInterpolator3 // sinc SSE
 	int sincSize = {};
 	int firstTap_ = {};		// convolution skips the negligible tails outside [firstTap_, firstTap_ + activeTaps_)
 	int activeTaps_ = {};
+	int passThroughTap_ = -1;	// the one non-zero tap when the first phase is a lone 1.0, else -1
 	const float* coefs = {};
 
 	static double bessel0(double x)
@@ -141,6 +142,22 @@ public:
 		sincSize = numCoefs;
 		coefs = pcoefs;
 		significantTaps(pcoefs, numCoefs, oversampleFactor, firstTap_, activeTaps_);
+
+		// Does the first phase just pass the input through? (true of the sinc table, not of the gaussian one).
+		passThroughTap_ = -1;
+		int nonZeroTaps = 0;
+		for (int i = 0; i < numCoefs; ++i)
+		{
+			if (pcoefs[i] != 0.0f)
+			{
+				++nonZeroTaps;
+				passThroughTap_ = i;
+			}
+		}
+		if (nonZeroTaps != 1 || pcoefs[passThroughTap_] != 1.0f)
+		{
+			passThroughTap_ = -1;
+		}
 
 		int bufferSize = maxBufferSize + numCoefs + sseCount; // enough to ensure input does not overwrite tail before it is filtered.
 
@@ -313,6 +330,20 @@ public:
 		const int histSize = (int)hist_.size();
 		for (int s = outSampleframes; s > 0; --s)
 		{
+			// The first phase of the sinc table is a lone 1.0, it reproduces the input sample. No need to convolve.
+			if (subSample == 0 && passThroughTap_ >= 0 && oversampleFactor > 1)
+			{
+				int x = readIndex_ + passThroughTap_;
+				if (x >= histSize)
+				{
+					x -= histSize - sseCount;
+				}
+				*to++ = hist_[x];
+
+				subSample = 1;
+				continue;
+			}
+
 			// Convolution with sinc.
 			const float* __restrict filter = coefs + sincSize * subSample;
 #if 0 //!GMPI_ USE_SSE
@@ -382,33 +413,25 @@ public:
 			// Operate on as many as we can up to end of buffer (but no more than num coefs)
 			int todo = (std::min)(numCoefs, histSize - start) & 0xfffffffc;
 
-			float sum1_f[4]{};
-			for (int i = todo; i > 0; i -= 4)
+			// Plain dot products: see the note in SincFilter.cpp before changing these loops.
+			float sum1_f = 0.0f;
+			for (int i = 0; i < todo; ++i)
 			{
-				sum1_f[0] += pSignal[0] * pCoefs_f[0];
-				sum1_f[1] += pSignal[1] * pCoefs_f[1];
-				sum1_f[2] += pSignal[2] * pCoefs_f[2];
-				sum1_f[3] += pSignal[3] * pCoefs_f[3];
-
-				pSignal += 4;
-				pCoefs_f += 4;
+				sum1_f += pSignal[i] * pCoefs_f[i];
 			}
 
 			// Process any leftover from start of hist buffer. (wrap).
-			pSignal -= histSize - sseCount;
-			for (int remain = numCoefs - todo; remain > 0; remain -= 4)
-			{
-				sum1_f[0] += pSignal[0] * pCoefs_f[0];
-				sum1_f[1] += pSignal[1] * pCoefs_f[1];
-				sum1_f[2] += pSignal[2] * pCoefs_f[2];
-				sum1_f[3] += pSignal[3] * pCoefs_f[3];
+			pSignal += todo - (histSize - sseCount);
+			pCoefs_f += todo;
+			const int remain = numCoefs - todo;
 
-				pSignal += 4;
-				pCoefs_f += 4;
+			float sum2_f = 0.0f;
+			for (int i = 0; i < remain; ++i)
+			{
+				sum2_f += pSignal[i] * pCoefs_f[i];
 			}
 
-			// Horizontal add.
-			const float sum_f = sum1_f[0] + sum1_f[1] + sum1_f[2] + sum1_f[3];
+			const float sum_f = sum1_f + sum2_f;
 #endif
 #endif
 			*to++ = sum_f;
